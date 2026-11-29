@@ -99,4 +99,23 @@ describe('authStub & requireRole', () => {
 			env.NODE_ENV = originalEnv;
 		}
 	});
+	it('fails closed with 401 when NODE_ENV is unset', async () => {
+		const originalProcessEnv = process.env.NODE_ENV;
+		delete process.env.NODE_ENV;
+		try {
+			const res = await app.inject({
+				method: 'GET',
+				url: '/test/admin',
+				headers: {
+					'x-user-id': validUserId,
+					'x-user-role': 'ADMIN',
+				},
+			});
+			expect(res.statusCode).toBe(401);
+		} finally {
+			if (originalProcessEnv !== undefined) {
+				process.env.NODE_ENV = originalProcessEnv;
+			}
+		}
+	});
 });

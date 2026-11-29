@@ -18,10 +18,12 @@ declare module 'fastify' {
 }
 
 const uuidSchema = z.uuid();
+const ALLOWED_STUB_ENVS = new Set(['development', 'test']);
 
 export async function authStub(request: FastifyRequest): Promise<void> {
-	if (env.NODE_ENV === 'production') {
-		throw new UnauthorizedError('Authentication stub is disabled in production');
+	const rawNodeEnv = process.env.NODE_ENV;
+	if (!rawNodeEnv || !ALLOWED_STUB_ENVS.has(rawNodeEnv) || !ALLOWED_STUB_ENVS.has(env.NODE_ENV)) {
+		throw new UnauthorizedError('Authentication stub is disabled in this environment');
 	}
 
 	const userIdParsed = uuidSchema.safeParse(request.headers['x-user-id']);
