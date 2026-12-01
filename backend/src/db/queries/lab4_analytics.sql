@@ -22,10 +22,11 @@ route_tariffs AS (
 
 SELECT *, 
 		DENSE_RANK() OVER(PARTITION BY route_id ORDER BY segment_price ASC) AS route_price_rank,
-		DENSE_RANK() OVER(ORDER BY segment_price ASC) AS global_price_rank
+		DENSE_RANK() OVER(ORDER BY segment_price ASC) AS global_price_rank,
+		DENSE_RANK() OVER (ORDER BY full_route_price ASC) AS global_full_route_price_rank
 		
 FROM route_tariffs rt
-ORDER BY global_price_rank ASC, route_number ASC;
+ORDER BY global_full_route_price_rank ASC, route_number ASC;
 
 
 -- Query 2:
@@ -38,7 +39,7 @@ WITH trip_stats AS (
 				COUNT(ts.ticket_id) FILTER(WHERE ts.ticket_status='RETURNED') AS returned_count,
 				COALESCE(SUM(ts.price) FILTER (WHERE ts.ticket_status='PAID'), 0) AS paid_revenue,
 				COALESCE(SUM(ts.price) FILTER (WHERE ts.ticket_status='RETURNED'), 0) AS returned_ticket_value,
-				COALESCE(SUM(rf.amount), 0) AS actual_refunded_amount				
+				COALESCE(SUM(rf.amount) FILTER (WHERE rf.refund_status = 'COMPLETED'), 0) AS actual_refunded_amount				
 		
 		FROM trips t
 		INNER JOIN routes r ON r.route_id=t.route_id
@@ -95,9 +96,9 @@ route_segments AS (
 trip_tickets AS (
 	SELECT trip_id, 
 		   COUNT(ticket_id) FILTER (WHERE ticket_status='PAID') AS paid_tickets,
-		   COUNT(ticket_id) FILTER (WHERE ticket_status='HELD') AS held_tickets,
+		   COUNT(ticket_id) FILTER (WHERE ticket_status = 'HELD' AND hold_expires_at > NOW()) AS held_tickets,
 		   COALESCE(SUM(to_stop_order - from_stop_order) FILTER (WHERE ticket_status='PAID'), 0) AS paid_segments,
-		   COALESCE(SUM(to_stop_order - from_stop_order) FILTER (WHERE ticket_status IN ('PAID','HELD')), 0) AS active_segments
+		   COALESCE(SUM(to_stop_order - from_stop_order) FILTER (WHERE ticket_status = 'PAID' OR (ticket_status = 'HELD' AND hold_expires_at > NOW())), 0) AS active_segments
 	FROM ticket_segment
 	GROUP BY trip_id
 ),
