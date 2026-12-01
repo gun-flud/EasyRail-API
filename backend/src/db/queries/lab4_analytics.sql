@@ -54,3 +54,26 @@ SELECT *,
 		NULLIF(paid_count+returned_count,0)), 2), 0) AS return_rate_pct
 FROM trip_stats 
 ORDER BY paid_revenue DESC, departure_time ASC;
+
+-- Query 3:
+
+WITH route_capacity AS(
+	SELECT c.route_id, COUNT(c.carriage_id) AS carriage_count, SUM(ctl.number_of_seats) AS total_seats 
+	FROM carriages c
+	INNER JOIN carriage_type_list ctl ON c.carriage_type_id=ctl.carriage_type_id
+	GROUP BY route_id
+)
+
+SELECT t.trip_id, r.route_number, r.route_name, r.train_type, t.trip_status, t.delay_minutes, rc.carriage_count, rc.total_seats,
+	   st.stop_order, s.station_name, s.city,
+	   t.departure_time + MAKE_INTERVAL(mins => st.arrival_offset_minutes + t.delay_minutes) AS actual_arrival_time,
+	   t.departure_time + MAKE_INTERVAL(mins => st.departure_offset_minutes + t.delay_minutes) AS actual_departure_time,
+	   st.departure_offset_minutes - st.arrival_offset_minutes AS stop_duration_minutes
+FROM trips t
+INNER JOIN routes r ON r.route_id=t.route_id
+INNER JOIN stops st ON st.route_id=r.route_id
+INNER JOIN stations s ON st.station_id=s.station_id
+INNER JOIN route_capacity rc ON r.route_id=rc.route_id
+
+WHERE t.trip_status = 'SCHEDULED'
+ORDER BY t.departure_time ASC, r.route_number ASC, t.trip_id ASC, st.stop_order ASC;
