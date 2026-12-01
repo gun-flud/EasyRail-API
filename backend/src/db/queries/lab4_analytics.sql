@@ -77,3 +77,52 @@ INNER JOIN route_capacity rc ON r.route_id=rc.route_id
 
 WHERE t.trip_status = 'SCHEDULED'
 ORDER BY t.departure_time ASC, r.route_number ASC, t.trip_id ASC, st.stop_order ASC;
+
+-- Query 4:
+
+WITH route_capacity AS(
+	SELECT c.route_id, SUM(ctl.number_of_seats) AS total_seats 
+	FROM carriages c
+	INNER JOIN carriage_type_list ctl ON c.carriage_type_id=ctl.carriage_type_id
+	GROUP BY route_id
+),
+route_segments AS (
+	SELECT route_id, (MAX(stop_order)-1) AS segment_count
+	FROM stops
+	GROUP BY route_id
+	HAVING MAX(stop_order) > 1
+),
+trip_tickets AS (
+	SELECT trip_id, 
+		   COUNT(ticket_id) FILTER (WHERE ticket_status='PAID') AS paid_tickets,
+		   COUNT(ticket_id) FILTER (WHERE ticket_status='HELD') AS held_tickets,
+		   COALESCE(SUM(to_stop_order - from_stop_order) FILTER (WHERE ticket_status='PAID'), 0) AS paid_segments,
+		   COALESCE(SUM(to_stop_order - from_stop_order) FILTER (WHERE ticket_status IN ('PAID','HELD')), 0) AS active_segments
+	FROM ticket_segment
+	GROUP BY trip_id
+),
+trip_occupancy AS (
+	SELECT t.trip_id, r.route_number, r.route_name, t.departure_time, t.trip_status, rc.total_seats, rs.segment_count, 
+		   (rc.total_seats * rs.segment_count) AS total_seat_segments,
+		   COALESCE(tt.paid_tickets, 0) AS paid_tickets, COALESCE(tt.held_tickets, 0) AS held_tickets, 
+		   COALESCE(tt.paid_segments, 0) AS paid_segments, COALESCE(tt.active_segments, 0) AS active_segments,
+		   ROUND((COALESCE(tt.paid_tickets, 0) * 100.0) / NULLIF(rc.total_seats, 0), 2) AS simple_paid_occupancy_pct,
+		   ROUND((COALESCE(tt.paid_segments, 0) * 100.0) / NULLIF(rc.total_seats * rs.segment_count, 0), 2) AS paid_segment_occupancy_pct,
+		   ROUND((COALESCE(tt.active_segments, 0) * 100.0) / NULLIF(rc.total_seats * rs.segment_count, 0), 2) AS active_segment_occupancy_pct
+	FROM trips t
+	INNER JOIN routes r ON r.route_id=t.route_id
+	INNER JOIN route_capacity rc ON rc.route_id=r.route_id
+	INNER JOIN route_segments rs ON rs.route_id = r.route_id
+	LEFT JOIN trip_tickets tt ON tt.trip_id = t.trip_id
+)
+
+SELECT *,
+	   CASE 
+	   		WHEN active_segment_occupancy_pct = 0 THEN 'EMPTY'
+			WHEN active_segment_occupancy_pct < 25 THEN 'LOW'
+			WHEN active_segment_occupancy_pct <= 75 THEN 'MEDIUM'
+			ELSE 'HIGH'
+		END AS occupancy_level,
+		DENSE_RANK() OVER (ORDER BY active_segment_occupancy_pct DESC, paid_tickets DESC) AS occupancy_rank
+FROM trip_occupancy
+ORDER BY occupancy_rank ASC, departure_time ASC;
