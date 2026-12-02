@@ -31,16 +31,27 @@ sequenceDiagram
     DB-->>-Svc: Return hold record (status: HELD, expiresAt: 10:10:00, remainingTTL: 420s)
 
     alt Seat hold is active and valid (TTL > 0)
-        rect rgb(235, 255, 235)
-            Note over API, Bank: Success: Seat hold valid (Initialize External Checkout Session)
-            Svc->>+Bank: Create payment session (orderId: ticketId, amount: 45000 коп, callbackUrl)
-            Bank-->>-Svc: Return payment checkout session (paymentUrl, invoiceId: "inv_123")
+        Note over API, Bank: Success: Seat hold valid (Initialize External Checkout Session)
+        Svc->>+Bank: Create payment session (orderId: ticketId, amount: 45000 коп, callbackUrl)
 
+        alt Payment gateway responds with checkout session
+            rect rgb(235, 255, 235)
+            Bank-->>Svc: Return payment checkout session (paymentUrl, invoiceId: "inv_123")
             Svc-->>API: Return checkout session DTO (paymentUrl, invoiceId)
             API-->>UI: 200 OK (paymentUrl: "https://pay.bank.ua/invoice/xyz")
             UI-->>P: Redirect to secure payment gateway page (LiqPay 3D-Secure)
             Note over P, Bank: Session initialized. Passenger redirected to 3D-Secure provider.
+            end
+        else Payment gateway unavailable (503 / Timeout)
+            rect rgb(255, 235, 235)
+            Bank-->>Svc: Error: Gateway unavailable or timeout (503 / ETIMEDOUT)
+            Svc-->>API: Error: PaymentGatewayUnavailable
+            API-->>UI: 502 Bad Gateway (Payment service temporarily unavailable)
+            UI-->>P: Friendly alert: "Payment service is temporarily unavailable. Your seat is still held within the 10-min TTL - please try again."
+            Note over P, Bank: Hold remains HELD within 10-min TTL, passenger can retry checkout.
+            end
         end
+        deactivate Bank
     else Seat hold has expired (TTL <= 0 or status != HELD)
         rect rgb(255, 235, 235)
             Note over API, DB: Failure: 10-minute hold window elapsed before checkout
