@@ -8,8 +8,6 @@ CREATE TYPE day_of_week AS ENUM (
     'SUNDAY'
 );
 
-ALTER TABLE routes DROP COLUMN schedule_rule;
-
 CREATE TABLE IF NOT EXISTS route_days (
     route_id UUID NOT NULL,
     day_of_week day_of_week NOT NULL,
@@ -17,3 +15,6 @@ CREATE TABLE IF NOT EXISTS route_days (
     PRIMARY KEY (route_id, day_of_week),
     FOREIGN KEY (route_id) REFERENCES routes (route_id) ON DELETE CASCADE
 );
+
+ALTER TABLE routes DROP COLUMN IF EXISTS schedule_rule;
+DROP TYPE IF EXISTS schedule_rule;
