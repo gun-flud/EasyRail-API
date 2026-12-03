@@ -1,0 +1,343 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="Definitions_Proc_3_Checkout"
+                  targetNamespace="http://easyrail.api/bpmn/lab4">
+
+  <bpmn:collaboration id="Collab_3_Checkout">
+    <bpmn:participant id="Participant_Passenger" name="Passenger" />
+    <bpmn:participant id="Participant_EasyRail" name="EasyRail System" processRef="Proc_3_Checkout" />
+    <bpmn:participant id="Participant_LiqPay" name="LiqPay (Payment Processor)" />
+    <bpmn:messageFlow id="P3_MF1" name="Submit passenger info" sourceRef="Participant_Passenger" targetRef="P3_EnterData" />
+    <bpmn:messageFlow id="P3_MF2" name="410 Hold Expired Alert" sourceRef="P3_Show410" targetRef="Participant_Passenger" />
+    <bpmn:messageFlow id="P3_MF3" name="502 Gateway Error Alert" sourceRef="P3_Show502" targetRef="Participant_Passenger" />
+    <bpmn:messageFlow id="P3_MF4" name="Redirect to 3D-Secure" sourceRef="P3_Redirect" targetRef="Participant_Passenger" />
+    <bpmn:messageFlow id="P3_MF5" name="Create payment session (amount, callbackUrl)" sourceRef="P3_CreatePay" targetRef="Participant_LiqPay" />
+  </bpmn:collaboration>
+
+  <bpmn:process id="Proc_3_Checkout" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_Proc_3_Checkout">
+      <bpmn:lane id="Lane_Web3" name="Web Client">
+        <bpmn:flowNodeRef>P3_Start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P3_EnterData</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P3_GWComp</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P3_CompMerge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P3_ClickPay</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P3_Show410</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P3_End410</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P3_Show502</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P3_Redirect</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P3_EndOk</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_API3" name="EasyRail API">
+        <bpmn:flowNodeRef>P3_SaveComp</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P3_ValTTL</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P3_GWTTL</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P3_SetExp</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P3_CreatePay</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P3_GWLiqPay</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+
+    <bpmn:dataStoreReference id="DS_Postgres3" name="PostgreSQL&#10;Database" />
+
+    <bpmn:startEvent id="P3_Start" name="Hold Active&#10;(10-min TTL)">
+      <bpmn:outgoing>P3_F1</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <bpmn:task id="P3_EnterData" name="Enter Passenger /&#10;Pick Companion">
+      <bpmn:incoming>P3_F1</bpmn:incoming>
+      <bpmn:outgoing>P3_F2</bpmn:outgoing>
+    </bpmn:task>
+
+    <bpmn:exclusiveGateway id="P3_GWComp" name="Save&#10;Companion?">
+      <bpmn:incoming>P3_F2</bpmn:incoming>
+      <bpmn:outgoing>P3_F3</bpmn:outgoing>
+      <bpmn:outgoing>P3_F5</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:exclusiveGateway id="P3_CompMerge">
+      <bpmn:incoming>P3_F4</bpmn:incoming>
+      <bpmn:incoming>P3_F5</bpmn:incoming>
+      <bpmn:outgoing>P3_F6</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:sendTask id="P3_ClickPay" name="Proceed to Payment&#10;(POST /checkout)">
+      <bpmn:incoming>P3_F6</bpmn:incoming>
+      <bpmn:incoming>P3_F15</bpmn:incoming>
+      <bpmn:outgoing>P3_F7</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:sendTask id="P3_Show410" name="Show 410 Gone&#10;(Hold Expired)">
+      <bpmn:incoming>P3_F10</bpmn:incoming>
+      <bpmn:outgoing>P3_F11</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:endEvent id="P3_End410" name="Expired at&#10;Checkout">
+      <bpmn:incoming>P3_F11</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sendTask id="P3_Show502" name="Show 502 Error&#10;(Retry in TTL)">
+      <bpmn:incoming>P3_F14</bpmn:incoming>
+      <bpmn:outgoing>P3_F15</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:sendTask id="P3_Redirect" name="Redirect to&#10;LiqPay 3D-Secure">
+      <bpmn:incoming>P3_F16</bpmn:incoming>
+      <bpmn:outgoing>P3_F17</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:endEvent id="P3_EndOk" name="Awaiting LiqPay&#10;Payment">
+      <bpmn:incoming>P3_F17</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:serviceTask id="P3_SaveComp" name="Save Companion&#10;(INSERT passengers)">
+      <bpmn:incoming>P3_F3</bpmn:incoming>
+      <bpmn:outgoing>P3_F4</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="DOA_P3_SaveComp">
+        <bpmn:targetRef>DS_Postgres3</bpmn:targetRef>
+      </bpmn:dataOutputAssociation>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="P3_ValTTL" name="Validate Strict&#10;10-min TTL">
+      <bpmn:incoming>P3_F7</bpmn:incoming>
+      <bpmn:outgoing>P3_F8</bpmn:outgoing>
+      <bpmn:property id="Prop_P3_ValTTL" name="__targetRef_placeholder" />
+      <bpmn:dataInputAssociation id="DIA_P3_ValTTL">
+        <bpmn:sourceRef>DS_Postgres3</bpmn:sourceRef>
+        <bpmn:targetRef>Prop_P3_ValTTL</bpmn:targetRef>
+      </bpmn:dataInputAssociation>
+    </bpmn:serviceTask>
+
+    <bpmn:exclusiveGateway id="P3_GWTTL" name="TTL > 0?">
+      <bpmn:incoming>P3_F8</bpmn:incoming>
+      <bpmn:outgoing>P3_F9</bpmn:outgoing>
+      <bpmn:outgoing>P3_F12</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:serviceTask id="P3_SetExp" name="Set EXPIRED &amp;&#10;Release Seat">
+      <bpmn:incoming>P3_F9</bpmn:incoming>
+      <bpmn:outgoing>P3_F10</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="DOA_P3_SetExp">
+        <bpmn:targetRef>DS_Postgres3</bpmn:targetRef>
+      </bpmn:dataOutputAssociation>
+    </bpmn:serviceTask>
+
+    <bpmn:sendTask id="P3_CreatePay" name="Create Payment&#10;Session (LiqPay)">
+      <bpmn:incoming>P3_F12</bpmn:incoming>
+      <bpmn:outgoing>P3_F13</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:exclusiveGateway id="P3_GWLiqPay" name="Session&#10;Created?">
+      <bpmn:incoming>P3_F13</bpmn:incoming>
+      <bpmn:outgoing>P3_F14</bpmn:outgoing>
+      <bpmn:outgoing>P3_F16</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:sequenceFlow id="P3_F1" sourceRef="P3_Start" targetRef="P3_EnterData" />
+    <bpmn:sequenceFlow id="P3_F2" sourceRef="P3_EnterData" targetRef="P3_GWComp" />
+    <bpmn:sequenceFlow id="P3_F3" name="Yes" sourceRef="P3_GWComp" targetRef="P3_SaveComp" />
+    <bpmn:sequenceFlow id="P3_F4" sourceRef="P3_SaveComp" targetRef="P3_CompMerge" />
+    <bpmn:sequenceFlow id="P3_F5" name="No" sourceRef="P3_GWComp" targetRef="P3_CompMerge" />
+    <bpmn:sequenceFlow id="P3_F6" sourceRef="P3_CompMerge" targetRef="P3_ClickPay" />
+    <bpmn:sequenceFlow id="P3_F7" sourceRef="P3_ClickPay" targetRef="P3_ValTTL" />
+    <bpmn:sequenceFlow id="P3_F8" sourceRef="P3_ValTTL" targetRef="P3_GWTTL" />
+    <bpmn:sequenceFlow id="P3_F9" name="No (TTL &lt;= 0)" sourceRef="P3_GWTTL" targetRef="P3_SetExp" />
+    <bpmn:sequenceFlow id="P3_F10" sourceRef="P3_SetExp" targetRef="P3_Show410" />
+    <bpmn:sequenceFlow id="P3_F11" sourceRef="P3_Show410" targetRef="P3_End410" />
+    <bpmn:sequenceFlow id="P3_F12" name="Yes (TTL &gt; 0)" sourceRef="P3_GWTTL" targetRef="P3_CreatePay" />
+    <bpmn:sequenceFlow id="P3_F13" sourceRef="P3_CreatePay" targetRef="P3_GWLiqPay" />
+    <bpmn:sequenceFlow id="P3_F14" name="503 / Timeout" sourceRef="P3_GWLiqPay" targetRef="P3_Show502" />
+    <bpmn:sequenceFlow id="P3_F15" sourceRef="P3_Show502" targetRef="P3_ClickPay" />
+    <bpmn:sequenceFlow id="P3_F16" name="OK (paymentUrl)" sourceRef="P3_GWLiqPay" targetRef="P3_Redirect" />
+    <bpmn:sequenceFlow id="P3_F17" sourceRef="P3_Redirect" targetRef="P3_EndOk" />
+  </bpmn:process>
+
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collab_3_Checkout">
+      <bpmndi:BPMNShape id="Shape_Participant_Passenger" bpmnElement="Participant_Passenger" isHorizontal="true">
+        <dc:Bounds x="160" y="20" width="1280" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Participant_EasyRail" bpmnElement="Participant_EasyRail" isHorizontal="true">
+        <dc:Bounds x="160" y="170" width="1280" height="560" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Lane_Web3" bpmnElement="Lane_Web3" isHorizontal="true">
+        <dc:Bounds x="190" y="170" width="1250" height="250" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Lane_API3" bpmnElement="Lane_API3" isHorizontal="true">
+        <dc:Bounds x="190" y="420" width="1250" height="310" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Participant_LiqPay" bpmnElement="Participant_LiqPay" isHorizontal="true">
+        <dc:Bounds x="160" y="790" width="1280" height="85" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_DS_Postgres3" bpmnElement="DS_Postgres3">
+        <dc:Bounds x="640" y="635" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="625" y="690" width="80" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_P3_Start" bpmnElement="P3_Start">
+        <dc:Bounds x="235" y="292" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P3_EnterData" bpmnElement="P3_EnterData">
+        <dc:Bounds x="315" y="270" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P3_GWComp" bpmnElement="P3_GWComp" isMarkerVisible="true">
+        <dc:Bounds x="485" y="285" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P3_CompMerge" bpmnElement="P3_CompMerge" isMarkerVisible="true">
+        <dc:Bounds x="615" y="285" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P3_ClickPay" bpmnElement="P3_ClickPay">
+        <dc:Bounds x="710" y="270" width="135" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P3_Show410" bpmnElement="P3_Show410">
+        <dc:Bounds x="895" y="270" width="125" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P3_End410" bpmnElement="P3_End410">
+        <dc:Bounds x="1055" y="292" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P3_Show502" bpmnElement="P3_Show502">
+        <dc:Bounds x="990" y="185" width="125" height="58" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P3_Redirect" bpmnElement="P3_Redirect">
+        <dc:Bounds x="1220" y="270" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P3_EndOk" bpmnElement="P3_EndOk">
+        <dc:Bounds x="1375" y="292" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P3_SaveComp" bpmnElement="P3_SaveComp">
+        <dc:Bounds x="445" y="500" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P3_ValTTL" bpmnElement="P3_ValTTL">
+        <dc:Bounds x="710" y="500" width="135" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P3_GWTTL" bpmnElement="P3_GWTTL" isMarkerVisible="true">
+        <dc:Bounds x="890" y="515" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P3_SetExp" bpmnElement="P3_SetExp">
+        <dc:Bounds x="895" y="430" width="125" height="55" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P3_CreatePay" bpmnElement="P3_CreatePay">
+        <dc:Bounds x="990" y="500" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P3_GWLiqPay" bpmnElement="P3_GWLiqPay" isMarkerVisible="true">
+        <dc:Bounds x="1150" y="515" width="50" height="50" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="Edge_P3_F1" bpmnElement="P3_F1">
+        <di:waypoint x="271" y="310" />
+        <di:waypoint x="315" y="310" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P3_F2" bpmnElement="P3_F2">
+        <di:waypoint x="445" y="310" />
+        <di:waypoint x="485" y="310" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P3_F3" bpmnElement="P3_F3">
+        <di:waypoint x="510" y="335" />
+        <di:waypoint x="510" y="500" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P3_F4" bpmnElement="P3_F4">
+        <di:waypoint x="575" y="540" />
+        <di:waypoint x="640" y="540" />
+        <di:waypoint x="640" y="335" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P3_F5" bpmnElement="P3_F5">
+        <di:waypoint x="535" y="310" />
+        <di:waypoint x="615" y="310" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P3_F6" bpmnElement="P3_F6">
+        <di:waypoint x="665" y="310" />
+        <di:waypoint x="710" y="310" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P3_F7" bpmnElement="P3_F7">
+        <di:waypoint x="778" y="350" />
+        <di:waypoint x="778" y="500" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P3_F8" bpmnElement="P3_F8">
+        <di:waypoint x="845" y="540" />
+        <di:waypoint x="890" y="540" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P3_F9" bpmnElement="P3_F9">
+        <di:waypoint x="915" y="515" />
+        <di:waypoint x="915" y="458" />
+        <di:waypoint x="895" y="458" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P3_F10" bpmnElement="P3_F10">
+        <di:waypoint x="958" y="430" />
+        <di:waypoint x="958" y="350" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P3_F11" bpmnElement="P3_F11">
+        <di:waypoint x="1020" y="310" />
+        <di:waypoint x="1055" y="310" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P3_F12" bpmnElement="P3_F12">
+        <di:waypoint x="940" y="540" />
+        <di:waypoint x="990" y="540" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P3_F13" bpmnElement="P3_F13">
+        <di:waypoint x="1120" y="540" />
+        <di:waypoint x="1150" y="540" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P3_F14" bpmnElement="P3_F14">
+        <di:waypoint x="1175" y="515" />
+        <di:waypoint x="1175" y="214" />
+        <di:waypoint x="1115" y="214" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P3_F15" bpmnElement="P3_F15">
+        <di:waypoint x="990" y="214" />
+        <di:waypoint x="778" y="214" />
+        <di:waypoint x="778" y="270" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P3_F16" bpmnElement="P3_F16">
+        <di:waypoint x="1200" y="540" />
+        <di:waypoint x="1210" y="540" />
+        <di:waypoint x="1210" y="310" />
+        <di:waypoint x="1220" y="310" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P3_F17" bpmnElement="P3_F17">
+        <di:waypoint x="1350" y="310" />
+        <di:waypoint x="1375" y="310" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_P3_MF1" bpmnElement="P3_MF1">
+        <di:waypoint x="380" y="100" />
+        <di:waypoint x="380" y="270" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P3_MF2" bpmnElement="P3_MF2">
+        <di:waypoint x="958" y="270" />
+        <di:waypoint x="958" y="100" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P3_MF3" bpmnElement="P3_MF3">
+        <di:waypoint x="1053" y="185" />
+        <di:waypoint x="1053" y="100" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P3_MF4" bpmnElement="P3_MF4">
+        <di:waypoint x="1285" y="270" />
+        <di:waypoint x="1285" y="100" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P3_MF5" bpmnElement="P3_MF5">
+        <di:waypoint x="1055" y="580" />
+        <di:waypoint x="1055" y="790" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_DOA_P3_SaveComp" bpmnElement="DOA_P3_SaveComp">
+        <di:waypoint x="510" y="580" />
+        <di:waypoint x="665" y="635" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_DIA_P3_ValTTL" bpmnElement="DIA_P3_ValTTL">
+        <di:waypoint x="665" y="635" />
+        <di:waypoint x="778" y="580" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_DOA_P3_SetExp" bpmnElement="DOA_P3_SetExp">
+        <di:waypoint x="958" y="485" />
+        <di:waypoint x="665" y="635" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

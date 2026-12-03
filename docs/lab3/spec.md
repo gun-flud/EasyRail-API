@@ -229,29 +229,31 @@ sequenceDiagram
 * У системі створено запис 	icket_segment у статусі HELD на 600 секунд. Інші пасажири бачать це місце як зайняте на запитаному інтервалі зупинок.
 
 ---
-## 5. Сценарій 3: Введення даних пасажира, збереження попутника та чекаут (`UC-10, 11, 12, 08`)
+## 5. Сценарій 3: Введення даних пасажира, збереження попутника та чекаут (UC-10, 11, 12, 08)
 
 ### 5.1. Опис та передумови (Preconditions)
-* **Прецеденти:** `UC-10: Заповнення даних пасажира`, `UC-11: Автозбереження попутника`, `UC-12: Ініціація покупки`, `UC-08: Таймаут введення даних (>10 хв)`.
+* **Прецеденти:** UC-10: Заповнення даних пасажира, UC-11: Автозбереження попутника, UC-12: Ініціація покупки, UC-08: Таймаут введення даних (>10 хв).
 * **Передумови:** Пасажир має активний холд, заповнює анкетні дані.
-* **Суть сценарію:** Оформлення квитка на конкретну особу з опційним автозбереженням профілю в адресну книгу користувача (`opt`), а також валідація залишкового часу життя холда (TTL) перед створенням платіжної сесії.
+* **Суть сценарію:** Оформлення квитка на конкретну особу з опційним автозбереженням профілю в адресну книгу користувача (opt), а також валідація залишкового часу життя холда (TTL) перед створенням платіжної сесії (з обробкою можливої недоступності платіжного шлюзу).
 
 ### 5.2. Покроковий перебіг взаємодії
 1. Пасажир вводить ПІБ та серію/номер документа.
-2. **Опціональний фрагмент `opt [Save companion...]` (`UC-11`):**  
-   Якщо встановлено прапорець «Зберегти попутника», фронтенд викликає ендпоінт збереження. Дані вставляються в таблицю `passengers`, прив'язуючись до `user_id`. Сервер повертає `201 Created (Companion saved)`.
-3. Пасажир натискає кнопку «Перейти до оплати» (`UC-12`).
-4. `Web Client` надсилає запит на чекаут: `POST /api/v1/tickets/{ticketId}/checkout`.
-5. `Booking Service` перевіряє в БД статус та актуальність холда:  
-   `SELECT status, hold_expires_at FROM ticket_segment WHERE id = $1`.
-6. **Комбінований фрагмент `alt` (Валідність холда):**
-   * **Гілка прострочення (`TTL <= 0` — `UC-08`):**  
-     Якщо 10 хвилин вичерпано до натискання кнопки оплати, сервіс відхиляє чекаут. Сервер повертає канонічний статус **`410 Gone (Seat hold expired)`**. Клієнт зупиняє таймер і повідомляє: *«Час бронювання вичерпано. Будь ласка, оберіть місце повторно»*.
-   * **Гілка валідного холда (`TTL > 0`):**  
-     Сервіс звертається до зовнішнього шлюзу LiqPay: `Create payment session (orderId=ticketId, amount=450.00 UAH, callbackUrl)`. LiqPay повертає захищений `paymentUrl` та `invoiceId`. API повертає клієнту `200 OK with redirect URL`. Фронтенд перенаправляє пасажира на платіжний шлюз банку для проходження перевірки 3D-Secure.
+2. **Опціональний фрагмент opt [Save companion...] (UC-11):**  
+   Якщо встановлено прапорець «Зберегти попутника», фронтенд викликає ендпоінт збереження. Дані вставляються в таблицю passengers, прив'язуючись до user_id. Сервер повертає 201 Created (Companion saved).
+3. Пасажир натискає кнопку «Перейти до оплати» (UC-12).
+4. Web Client надсилає запит на чекаут: POST /api/v1/tickets/{ticketId}/checkout.
+5. Booking Service перевіряє в БД статус та актуальність холда:  
+   SELECT status, hold_expires_at FROM ticket_segment WHERE id = .
+6. **Комбінований фрагмент lt (Валідність холда):**
+   * **Гілка валідного холда (TTL > 0):**  
+     Сервіс звертається до зовнішнього шлюзу LiqPay: Create payment session (orderId=ticketId, amount=45000 коп, callbackUrl).
+     * **Якщо шлюз відповів успішно:** LiqPay повертає paymentUrl та invoiceId, API віддає 200 OK, фронтенд перенаправляє пасажира на 3D-Secure.
+     * **Якщо сервіс оплати недоступний (503 / Timeout):** API повертає **502 Bad Gateway**, але холд **не скасовується** (залишається HELD у межах жорсткого 10-хвилинного TTL), і пасажир може повторити спробу чекауту.
+   * **Гілка прострочення (TTL <= 0 — UC-08):**  
+     Якщо 10 хвилин вичерпано до натискання кнопки оплати, сервіс оновлює статус на EXPIRED і повертає **410 Gone (Reservation expired)**. Клієнт зупиняє таймер і пропонує обрати місце повторно.
 
 ### 5.3. Діаграма послідовності (Sequence Diagram)
-*(Файл артефакту: [`diagrams/model_3.mmd`](diagrams/model_3.mmd))*
+*(Файл артефакту: [diagrams/model_3.mmd](diagrams/model_3.mmd))*
 
 ```mermaid
 ---
@@ -268,37 +270,56 @@ sequenceDiagram
     participant Bank as LiqPay Payment Gateway
 
     %% =============================================================
-    %% UC-10..12, UC-08: Passenger Details, Companion & Checkout Session
+    %% UC-08..10: Passenger Details and Checkout Session Initialization
     %% =============================================================
     P->>+UI: Enter passenger full name and document ID
-    opt Save companion to passenger book for future trips
-        UI->>+API: Save companion details (userId, fullName, docId)
-        API->>+DB: Store passenger profile in user address book
-        DB-->>-API: Confirm companion saved (passengerId)
-        API-->>-UI: 201 Created (Companion saved)
+
+    opt Save companion to passenger address book for future trips
+        UI->>+API: POST /api/v1/passengers (userId, fullName: "Ivanenko I.", docId: "AB123456")
+        API->>+DB: INSERT INTO passengers (user_id, full_name, doc_id)
+        DB-->>-API: Passenger record created (passengerId: 104)
+        API-->>-UI: 201 Created (Companion saved to user profile)
     end
 
-    P->>UI: Click "Proceed to Payment"
-    UI->>+API: Request checkout session (ticketId)
-    API->>+Svc: Verify hold validity and initiate checkout
-    Svc->>+DB: Query active hold record and verify TTL
-    DB-->>-Svc: Return hold status and expiration timestamp
+    P->>UI: Click "Proceed to payment"
+    UI->>+API: Request checkout session (ticketId: UUIDv7)
+    API->>+Svc: Initiate checkout session (ticketId, userId)
 
-    alt Seat hold has expired (TTL <= 0)
-        rect rgb(255, 235, 235)
-        Note over API, DB: Failure: 10 minute reservation timer has elapsed
-        Svc-->>API: Reject checkout: Reservation expired
-        API-->>UI: Return 410 Gone (Seat hold expired)
-        UI-->>P: Show error: "Hold time expired. Please reselect your seat"
+    Svc->>+DB: Query ticket hold status and remaining TTL (ticket_segment)
+    DB-->>-Svc: Return hold record (status: HELD, expiresAt: 10:10:00, remainingTTL: 420s)
+
+    alt Seat hold is active and valid (TTL > 0)
+        Note over API, Bank: Success: Seat hold valid (Initialize External Checkout Session)
+        Svc->>+Bank: Create payment session (orderId: ticketId, amount: 45000 коп, callbackUrl)
+
+        alt Payment gateway responds with checkout session
+            rect rgb(235, 255, 235)
+            Bank-->>Svc: Return payment checkout session (paymentUrl, invoiceId: "inv_123")
+            Svc-->>API: Return checkout session DTO (paymentUrl, invoiceId)
+            API-->>UI: 200 OK (paymentUrl: "https://pay.bank.ua/invoice/xyz")
+            UI-->>P: Redirect to secure payment gateway page (LiqPay 3D-Secure)
+            Note over P, Bank: Session initialized. Passenger redirected to 3D-Secure provider.
+            end
+        else Payment gateway unavailable (503 / Timeout)
+            rect rgb(255, 235, 235)
+            Bank-->>Svc: Error: Gateway unavailable or timeout (503 / ETIMEDOUT)
+            Svc-->>API: Error: PaymentGatewayUnavailable
+            API-->>UI: 502 Bad Gateway (Payment service temporarily unavailable)
+            UI-->>P: Friendly alert: "Payment service is temporarily unavailable. Your seat is still held within the 10-min TTL - please try again."
+            Note over P, Bank: Hold remains HELD within 10-min TTL, passenger can retry checkout.
+            end
         end
-    else Seat hold is still active (TTL > 0)
-        rect rgb(235, 255, 235)
-        Note over API, DB: Success: Hold is valid, creating payment order
-        Svc->>+Bank: Create payment session (orderId: ticketId, amount: 450.00 UAH, callbackUrl)
-        Bank-->>-Svc: Return checkout session (secure payment URL, invoiceId)
-        Svc-->>API: Return checkout payload (paymentUrl, invoiceId)
-        API-->>UI: Return 200 OK with redirect URL
-        UI-->>P: Redirect to external payment gateway (LiqPay 3D-Secure)
+        deactivate Bank
+    else Seat hold has expired (TTL <= 0 or status != HELD)
+        rect rgb(255, 235, 235)
+            Note over API, DB: Failure: 10-minute hold window elapsed before checkout
+            Svc->>+DB: Update ticket status to EXPIRED (ticketId, status: EXPIRED)
+            DB-->>-Svc: Record updated (Seat released back to inventory)
+
+            Svc-->>API: Error: HoldExpiredException
+            API-->>UI: 410 Gone (Reservation expired)
+            UI-->>P: Friendly alert: "Your 10-minute hold has expired. Please reselect your seat."
+            Note over P, DB: Hold timed out. Inventory released, passenger redirected back to seat selection.
         end
     end
 
@@ -308,39 +329,37 @@ sequenceDiagram
 ```
 
 ### 5.4. Постумови (Postconditions)
-* Пасажир перенаправлений на сторінку банку, створено зовнішній інвойс із фіксацією суми платежу в цілих одиницях/копійках.
+* Пасажир перенаправлений на сторінку банку (або отримав коректне повідомлення про тимчасову помилку сервісу оплат із збереженням холда в межах TTL), створено зовнішній інвойс із фіксацією суми платежу в копійках.
 
 ---
 
-## 6. Сценарій 4: Обробка банківського вебхука, Snapshot та видача квитка (`UC-13, 14, 15, 09`)
+## 6. Сценарій 4: Обробка банківського вебхука, Snapshot та видача квитка (UC-13, 14, 15, 09)
 
 ### 6.1. Опис та передумови (Preconditions)
-* **Прецеденти:** `UC-13: Схвалення покупки`, `UC-14: Фіксація PAID та внесення Snapshot`, `UC-15: Генерація PDF-квитка`, `UC-09: Зняття холда -> EXPIRED`.
+* **Прецеденти:** UC-13: Схвалення покупки, UC-14: Фіксація PAID та внесення Snapshot, UC-15: Генерація PDF-квитка, UC-09: Зняття холда -> EXPIRED.
 * **Передумови:** Пасажир виконав введення карткових даних та підтвердив транзакцію 3D-Secure на шлюзі LiqPay.
-* **Суть сценарію:** Реалізація **ADR 003 (Ticket Snapshot Pattern)** та паралельної обробки сповіщень. Забезпечується криптографічна автентифікація повідомлень від банку, гарантія незмінності фінансових даних квитка при зміні розкладу в майбутньому та випуск квитка.
+* **Суть сценарію:** Реалізація **ADR 003 (Ticket Snapshot Pattern)**, жорсткого 10-хвилинного TTL (без продовження при помилці оплати) та паралельної обробки сповіщень.
 
 ### 6.2. Покроковий перебіг взаємодії
 1. Пасажир підтверджує платіж у системі банку.
-2. `LiqPay` асинхронно відправляє серверний вебхук `POST /api/v1/payments/webhook` із тілом `invoiceId, status, amount, signature`.
-3. `Fastify API Gateway` приймає запит і передає його в `Booking Service`.
-4. `Booking Service` перевіряє криптографічний підпис `HMAC-SHA256` за допомогою спільного таємного ключа (`secretKey`) для захисту від Man-in-the-Middle та фальсифікації балансу.
-5. **Комбінований фрагмент `alt` (Статус банківського платежу):**
-   * **Гілка успіху (`Payment status is SUCCESS` — `UC-13, 14, 15`):**
-     * Відкривається транзакція `BEGIN`.
-     * Виконується фіксація **Snapshot**:  
-       `UPDATE ticket_segment SET status = 'PAID', paid_at = NOW(), frozen_price = 45000, frozen_passenger_name = 'Ivanenko I.' WHERE id = $1 AND status = 'HELD'`.
-     * Транзакція успішно закривається `COMMIT`.
-     * **Паралельний фрагмент `par`:**
-       * **Потік 1 (Рендеринг квитка):** Сервіс викликає фоновий воркер `Ticket Generator Worker` для побудови бінарного PDF та QR-коду на основі незмінного `UUIDv7`. Воркер зберігає файл у сховище та повертає `pdfUrl`.
-       * **Потік 2 (Сповіщення клієнта):** Сервіс відправляє двостороннє WebSocket-сповіщення `TICKET_ISSUED` у `Web Client`. Фронтенд миттєво прибирає платіжний екран, показує пасажиру QR-код та активує кнопку завантаження PDF.
-     * Сервіс підтверджує обробку, і API повертає банку `200 OK (status: accepted)`, щоб шлюз припинив повторні відправки вебхука.
-   * **Гілка неуспіху (`Payment status is FAILURE` — відхилено або скасовано, `UC-09`):**
-     * Сервіс оновлює статус квитка на **`EXPIRED`** (`UPDATE ticket_segment SET status = 'EXPIRED', cancelled_time = NOW()`), завдяки чому заблоковане місце негайно повертається в інвентар загального продажу.
-     * Через WebSocket фронтенд отримує `PAYMENT_FAILED` та виводить пасажиру дружнє попередження: *«Оплату відхилено вашим банком. Бронь знято»*.
-     * API підтверджує отримання вебхука кодом `200 OK`.
+2. LiqPay асинхронно відправляє серверний вебхук POST /api/v1/payments/webhook із тілом invoiceId, status, amount, signature.
+3. Fastify API Gateway приймає запит і передає його в Booking Service.
+4. Booking Service перевіряє криптографічний підпис HMAC-SHA256 за допомогою спільного таємного ключа (secretKey).
+5. **Комбінований фрагмент lt (Статус банківського платежу):**
+   * **Гілка успіху (Payment status is SUCCESS — UC-13, 14, 15):**
+     * Відкривається транзакція BEGIN, фіксується **Snapshot** (status = 'PAID', rozen_price, rozen_passenger_name), виконується COMMIT.
+     * **Паралельний фрагмент par:**
+       * **Потік 1:** Ticket Generator Worker генерує PDF із QR-кодом (UUIDv7).
+       * **Потік 2:** Web Client отримує WebSocket-сповіщення TICKET_ISSUED і показує екран успіху.
+     * API повертає банку 200 OK (status: accepted).
+   * **Гілка неуспіху (Payment status is FAILURE — відхилено або помилка оплати, UC-09):**
+     * Сервіс перевіряє в БД залишковий час жорсткого 10-хвилинного TTL (hold_expires_at).
+     * **Якщо TTL > 0:** холд **залишається в статусі HELD** (додатковий час не додається). Пасажир отримує WebSocket PAYMENT_FAILED (retryAvailable: true) та може повторно оплатити в межах решти 10-хвилинного вікна.
+     * **Якщо TTL <= 0 (або вебхук не прийшов до завершення TTL):** сервіс переводить квиток у **EXPIRED** (місце повертається в інвентар), а пасажиру летить WebSocket PAYMENT_FAILED (expired: true).
+     * API підтверджує отримання вебхука кодом 200 OK (status: acknowledged).
 
 ### 6.3. Діаграма послідовності (Sequence Diagram)
-*(Файл артефакту: [`diagrams/model_4.mmd`](diagrams/model_4.mmd))*
+*(Файл артефакту: [diagrams/model_4.mmd](diagrams/model_4.mmd))*
 
 ```mermaid
 ---
@@ -391,14 +410,23 @@ sequenceDiagram
         Svc-->>API: Payment processed acknowledgment (status: PROCESSED)
         API-->>Bank: 200 OK (status: accepted)
         end
-    else Payment status is FAILURE (Card declined or timeout)
+    else Payment status is FAILURE (Card declined or bank error)
         rect rgb(255, 235, 235)
-        Note over API, DB: Failure: Payment declined by issuing bank (Release Seat Hold)
-        Svc->>+DB: Update ticket status to EXPIRED (ticketId, status: EXPIRED, releasedAt: NOW())
-        DB-->>-Svc: Update successful (Seat released back to inventory)
+        Note over API, DB: Failure: Payment declined by bank — check remaining strict 10-min TTL
+        Svc->>+DB: Check hold_expires_at for ticketId (ticket_segment)
+        DB-->>-Svc: Return status and remainingTTL
 
-        Svc->>+UI: Push WebSocket notification (event: PAYMENT_FAILED, reason: Card declined)
-        UI-->>-P: Friendly alert: "Payment was declined by your bank. The seat reservation has expired."
+        alt Hold TTL is still active (TTL > 0)
+            Svc->>+UI: Push WebSocket notification (event: PAYMENT_FAILED, retryAvailable: true)
+            UI-->>-P: Friendly alert: "Payment failed. Your seat is still held within the 10-min TTL — you can retry payment."
+            Note over P, DB: Hold stays HELD within strict 10-min TTL (no extra time added)
+        else Hold TTL has expired (TTL <= 0 or no webhook received before timeout)
+            Svc->>+DB: Update ticket status to EXPIRED (ticketId, status: EXPIRED, releasedAt: NOW())
+            DB-->>-Svc: Update successful (Seat released back to inventory)
+
+            Svc->>+UI: Push WebSocket notification (event: PAYMENT_FAILED, expired: true)
+            UI-->>-P: Friendly alert: "Payment failed and 10-min hold expired. Please reselect your seat."
+        end
 
         Svc-->>API: Payment failure acknowledgment (status: FAILED)
         API-->>Bank: 200 OK (status: acknowledged)
@@ -411,10 +439,9 @@ sequenceDiagram
 ```
 
 ### 6.4. Постумови (Postconditions)
-* Зафіксовано юридичний та фінансовий документ: квиток набув незмінного статусу `PAID`, випущено PDF з QR-кодом для валідації провідником (`UC-27`), або звільнено місце для продажу іншим пасажирам зі статусом `EXPIRED`.
+* Зафіксовано юридичний та фінансовий документ: квиток набув незмінного статусу PAID із PDF/QR, або залишився HELD для повторної оплати в межах TTL 10 хв, або перейшов у EXPIRED після вичерпання TTL.
 
 ---
-
 ## 7. Аудит узгодженості та відповідності архітектурі
 
 ### 7.1. Звірка з ER-моделлю та схемою бази даних (Завдання 1)

@@ -1,0 +1,284 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="Definitions_Proc_2_SeatHold"
+                  targetNamespace="http://easyrail.api/bpmn/lab4">
+
+  <bpmn:collaboration id="Collab_2_SeatHold">
+    <bpmn:participant id="Participant_Passenger" name="Passenger" />
+    <bpmn:participant id="Participant_EasyRail" name="EasyRail System" processRef="Proc_2_SeatHold" />
+
+    <bpmn:messageFlow id="P2_MF1" name="Click seat #14" sourceRef="Participant_Passenger" targetRef="P2_SelectSeat" />
+    <bpmn:messageFlow id="P2_MF2" name="409 Hold Limit Alert" sourceRef="P2_ShowLimit" targetRef="Participant_Passenger" />
+    <bpmn:messageFlow id="P2_MF3" name="409 Seat Taken Alert" sourceRef="P2_RefreshMap" targetRef="Participant_Passenger" />
+    <bpmn:messageFlow id="P2_MF4" name="Show 10:00 Timer &amp; Form" sourceRef="P2_StartTimer" targetRef="Participant_Passenger" />
+  </bpmn:collaboration>
+
+  <bpmn:process id="Proc_2_SeatHold" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_Proc_2_SeatHold">
+      <bpmn:lane id="Lane_Web2" name="Web Client">
+        <bpmn:flowNodeRef>P2_Start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P2_LoopMerge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P2_SelectSeat</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P2_ShowLimit</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P2_EndLimit</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P2_RefreshMap</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P2_StartTimer</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P2_EndHold</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_API2" name="EasyRail API">
+        <bpmn:flowNodeRef>P2_CheckLimit</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P2_GWLimit</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P2_LockSeat</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P2_GWConflict</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P2_CreateHold</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+
+    <bpmn:dataStoreReference id="DS_Postgres2" name="PostgreSQL&#10;Database" />
+
+    <bpmn:startEvent id="P2_Start" name="Seat Map&#10;Displayed">
+      <bpmn:outgoing>P2_F1</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <bpmn:exclusiveGateway id="P2_LoopMerge">
+      <bpmn:incoming>P2_F1</bpmn:incoming>
+      <bpmn:incoming>P2_F10</bpmn:incoming>
+      <bpmn:outgoing>P2_F2</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:sendTask id="P2_SelectSeat" name="Select Seat #14&#10;(POST /holds)">
+      <bpmn:incoming>P2_F2</bpmn:incoming>
+      <bpmn:outgoing>P2_F3</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:sendTask id="P2_ShowLimit" name="Show 409 Hold&#10;Limit Exceeded">
+      <bpmn:incoming>P2_F5</bpmn:incoming>
+      <bpmn:outgoing>P2_F6</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:endEvent id="P2_EndLimit" name="Stopped:&#10;Hold Limit">
+      <bpmn:incoming>P2_F6</bpmn:incoming>
+      <bpmn:terminateEventDefinition id="TermDef_P2_EndLimit" />
+    </bpmn:endEvent>
+
+    <bpmn:sendTask id="P2_RefreshMap" name="Show 409 Conflict&#10;&amp; Refresh Map">
+      <bpmn:incoming>P2_F9</bpmn:incoming>
+      <bpmn:outgoing>P2_F10</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:sendTask id="P2_StartTimer" name="Start 10:00 Timer&#10;&amp; Open Form">
+      <bpmn:incoming>P2_F12</bpmn:incoming>
+      <bpmn:outgoing>P2_F13</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:endEvent id="P2_EndHold" name="Hold Active&#10;(10-min TTL)">
+      <bpmn:incoming>P2_F13</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:serviceTask id="P2_CheckLimit" name="Check Active Holds&#10;(count < 1, UC-07)">
+      <bpmn:incoming>P2_F3</bpmn:incoming>
+      <bpmn:outgoing>P2_F4</bpmn:outgoing>
+      <bpmn:property id="Prop_P2_CheckLimit" name="__targetRef_placeholder" />
+      <bpmn:dataInputAssociation id="DIA_P2_CheckLimit">
+        <bpmn:sourceRef>DS_Postgres2</bpmn:sourceRef>
+        <bpmn:targetRef>Prop_P2_CheckLimit</bpmn:targetRef>
+      </bpmn:dataInputAssociation>
+    </bpmn:serviceTask>
+
+    <bpmn:exclusiveGateway id="P2_GWLimit" name="Active Hold&#10;>= 1?">
+      <bpmn:incoming>P2_F4</bpmn:incoming>
+      <bpmn:outgoing>P2_F5</bpmn:outgoing>
+      <bpmn:outgoing>P2_F7</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:serviceTask id="P2_LockSeat" name="Lock Seat &amp; Overlap&#10;(SKIP LOCKED)">
+      <bpmn:incoming>P2_F7</bpmn:incoming>
+      <bpmn:outgoing>P2_F8</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="DOA_P2_LockSeat">
+        <bpmn:targetRef>DS_Postgres2</bpmn:targetRef>
+      </bpmn:dataOutputAssociation>
+    </bpmn:serviceTask>
+
+    <bpmn:exclusiveGateway id="P2_GWConflict" name="Seat&#10;Conflict?">
+      <bpmn:incoming>P2_F8</bpmn:incoming>
+      <bpmn:outgoing>P2_F9</bpmn:outgoing>
+      <bpmn:outgoing>P2_F11</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:serviceTask id="P2_CreateHold" name="Create Hold (HELD,&#10;Strict 10-min TTL)">
+      <bpmn:incoming>P2_F11</bpmn:incoming>
+      <bpmn:outgoing>P2_F12</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="DOA_P2_CreateHold">
+        <bpmn:targetRef>DS_Postgres2</bpmn:targetRef>
+      </bpmn:dataOutputAssociation>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="P2_F1" sourceRef="P2_Start" targetRef="P2_LoopMerge" />
+    <bpmn:sequenceFlow id="P2_F2" sourceRef="P2_LoopMerge" targetRef="P2_SelectSeat" />
+    <bpmn:sequenceFlow id="P2_F3" sourceRef="P2_SelectSeat" targetRef="P2_CheckLimit" />
+    <bpmn:sequenceFlow id="P2_F4" sourceRef="P2_CheckLimit" targetRef="P2_GWLimit" />
+    <bpmn:sequenceFlow id="P2_F5" name="Yes (count &gt;= 1)" sourceRef="P2_GWLimit" targetRef="P2_ShowLimit" />
+    <bpmn:sequenceFlow id="P2_F6" sourceRef="P2_ShowLimit" targetRef="P2_EndLimit" />
+    <bpmn:sequenceFlow id="P2_F7" name="No (count == 0)" sourceRef="P2_GWLimit" targetRef="P2_LockSeat" />
+    <bpmn:sequenceFlow id="P2_F8" sourceRef="P2_LockSeat" targetRef="P2_GWConflict" />
+    <bpmn:sequenceFlow id="P2_F9" name="Yes (409)" sourceRef="P2_GWConflict" targetRef="P2_RefreshMap" />
+    <bpmn:sequenceFlow id="P2_F10" sourceRef="P2_RefreshMap" targetRef="P2_LoopMerge" />
+    <bpmn:sequenceFlow id="P2_F11" name="No (Free)" sourceRef="P2_GWConflict" targetRef="P2_CreateHold" />
+    <bpmn:sequenceFlow id="P2_F12" sourceRef="P2_CreateHold" targetRef="P2_StartTimer" />
+    <bpmn:sequenceFlow id="P2_F13" sourceRef="P2_StartTimer" targetRef="P2_EndHold" />
+  </bpmn:process>
+
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collab_2_SeatHold">
+      <bpmndi:BPMNShape id="Shape_Participant_Passenger" bpmnElement="Participant_Passenger" isHorizontal="true">
+        <dc:Bounds x="160" y="20" width="1120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Participant_EasyRail" bpmnElement="Participant_EasyRail" isHorizontal="true">
+        <dc:Bounds x="160" y="170" width="1120" height="510" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Lane_Web2" bpmnElement="Lane_Web2" isHorizontal="true">
+        <dc:Bounds x="190" y="170" width="1090" height="240" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Lane_API2" bpmnElement="Lane_API2" isHorizontal="true">
+        <dc:Bounds x="190" y="410" width="1090" height="270" />
+      </bpmndi:BPMNShape>
+
+
+      <bpmndi:BPMNShape id="Shape_DS_Postgres2" bpmnElement="DS_Postgres2">
+        <dc:Bounds x="700" y="590" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="685" y="645" width="80" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_P2_Start" bpmnElement="P2_Start">
+        <dc:Bounds x="235" y="292" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P2_LoopMerge" bpmnElement="P2_LoopMerge" isMarkerVisible="true">
+        <dc:Bounds x="320" y="285" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P2_SelectSeat" bpmnElement="P2_SelectSeat">
+        <dc:Bounds x="415" y="270" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P2_ShowLimit" bpmnElement="P2_ShowLimit">
+        <dc:Bounds x="585" y="270" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P2_EndLimit" bpmnElement="P2_EndLimit">
+        <dc:Bounds x="755" y="292" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P2_RefreshMap" bpmnElement="P2_RefreshMap">
+        <dc:Bounds x="830" y="185" width="140" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P2_StartTimer" bpmnElement="P2_StartTimer">
+        <dc:Bounds x="1015" y="270" width="135" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P2_EndHold" bpmnElement="P2_EndHold">
+        <dc:Bounds x="1195" y="292" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P2_CheckLimit" bpmnElement="P2_CheckLimit">
+        <dc:Bounds x="410" y="450" width="140" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P2_GWLimit" bpmnElement="P2_GWLimit" isMarkerVisible="true">
+        <dc:Bounds x="625" y="465" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P2_LockSeat" bpmnElement="P2_LockSeat">
+        <dc:Bounds x="725" y="450" width="140" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P2_GWConflict" bpmnElement="P2_GWConflict" isMarkerVisible="true">
+        <dc:Bounds x="905" y="465" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P2_CreateHold" bpmnElement="P2_CreateHold">
+        <dc:Bounds x="1015" y="450" width="135" height="80" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="Edge_P2_F1" bpmnElement="P2_F1">
+        <di:waypoint x="271" y="310" />
+        <di:waypoint x="320" y="310" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P2_F2" bpmnElement="P2_F2">
+        <di:waypoint x="370" y="310" />
+        <di:waypoint x="415" y="310" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P2_F3" bpmnElement="P2_F3">
+        <di:waypoint x="480" y="350" />
+        <di:waypoint x="480" y="450" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P2_F4" bpmnElement="P2_F4">
+        <di:waypoint x="550" y="490" />
+        <di:waypoint x="625" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P2_F5" bpmnElement="P2_F5">
+        <di:waypoint x="650" y="465" />
+        <di:waypoint x="650" y="350" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P2_F6" bpmnElement="P2_F6">
+        <di:waypoint x="715" y="310" />
+        <di:waypoint x="755" y="310" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P2_F7" bpmnElement="P2_F7">
+        <di:waypoint x="675" y="490" />
+        <di:waypoint x="725" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P2_F8" bpmnElement="P2_F8">
+        <di:waypoint x="865" y="490" />
+        <di:waypoint x="905" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P2_F9" bpmnElement="P2_F9">
+        <di:waypoint x="930" y="465" />
+        <di:waypoint x="930" y="215" />
+        <di:waypoint x="970" y="215" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P2_F10" bpmnElement="P2_F10">
+        <di:waypoint x="830" y="215" />
+        <di:waypoint x="345" y="215" />
+        <di:waypoint x="345" y="285" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P2_F11" bpmnElement="P2_F11">
+        <di:waypoint x="955" y="490" />
+        <di:waypoint x="1015" y="490" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P2_F12" bpmnElement="P2_F12">
+        <di:waypoint x="1083" y="450" />
+        <di:waypoint x="1083" y="350" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P2_F13" bpmnElement="P2_F13">
+        <di:waypoint x="1150" y="310" />
+        <di:waypoint x="1195" y="310" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_P2_MF1" bpmnElement="P2_MF1">
+        <di:waypoint x="480" y="100" />
+        <di:waypoint x="480" y="270" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P2_MF2" bpmnElement="P2_MF2">
+        <di:waypoint x="650" y="270" />
+        <di:waypoint x="650" y="100" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P2_MF3" bpmnElement="P2_MF3">
+        <di:waypoint x="900" y="185" />
+        <di:waypoint x="900" y="100" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P2_MF4" bpmnElement="P2_MF4">
+        <di:waypoint x="1083" y="270" />
+        <di:waypoint x="1083" y="100" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_DIA_P2_CheckLimit" bpmnElement="DIA_P2_CheckLimit">
+        <di:waypoint x="725" y="590" />
+        <di:waypoint x="480" y="530" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_DOA_P2_LockSeat" bpmnElement="DOA_P2_LockSeat">
+        <di:waypoint x="795" y="530" />
+        <di:waypoint x="725" y="590" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_DOA_P2_CreateHold" bpmnElement="DOA_P2_CreateHold">
+        <di:waypoint x="1083" y="530" />
+        <di:waypoint x="725" y="590" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
