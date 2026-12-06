@@ -15,8 +15,10 @@ export interface DbPluginOptions {
 }
 
 async function dbPlugin(fastify: FastifyInstance, opts: DbPluginOptions): Promise<void> {
-	
-	const pool = opts.pool ?? (opts.connectionString ? createPool(opts.connectionString) : null);
+
+	const pool = opts.pool ?? 
+		(opts.connectionString ? 
+			createPool(opts.connectionString) : null);
 
 	if (!pool) {
 		throw new Error('dbPlugin requires either "pool" or "connectionString"');
