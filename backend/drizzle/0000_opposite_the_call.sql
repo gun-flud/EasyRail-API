@@ -1,6 +1,4 @@
--- Current sql file was generated after introspecting the database
--- If you want to run this migration please uncomment this code before executing migrations
-/*
+
 CREATE TYPE "public"."carriage_type" AS ENUM('COUPE', 'PLATZKART', 'LUX', 'SEAT');--> statement-breakpoint
 CREATE TYPE "public"."refund_status" AS ENUM('PENDING', 'COMPLETED', 'REJECTED');--> statement-breakpoint
 CREATE TYPE "public"."route_status" AS ENUM('ACTIVE', 'INACTIVE');--> statement-breakpoint
@@ -142,15 +140,6 @@ CREATE TABLE "refunds" (
 	CONSTRAINT "refunds_amount_check" CHECK (amount >= 0)
 );
 --> statement-breakpoint
-CREATE TABLE "system_logs" (
-	"log_id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
-	"user_id" uuid,
-	"action" varchar(100) NOT NULL,
-	"metadata" jsonb DEFAULT '{}'::jsonb NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "system_logs_action_check" CHECK (length(TRIM(BOTH FROM action)) > 0)
-);
---> statement-breakpoint
 ALTER TABLE "ticket_segment" ADD CONSTRAINT "ticket_segment_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."users"("user_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "ticket_segment" ADD CONSTRAINT "ticket_segment_passenger_id_fkey" FOREIGN KEY ("passenger_id") REFERENCES "public"."passengers"("passenger_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "ticket_segment" ADD CONSTRAINT "ticket_segment_trip_id_fkey" FOREIGN KEY ("trip_id") REFERENCES "public"."trips"("trip_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
@@ -165,8 +154,4 @@ ALTER TABLE "stops" ADD CONSTRAINT "stops_route_id_fkey" FOREIGN KEY ("route_id"
 ALTER TABLE "stops" ADD CONSTRAINT "stops_station_id_fkey" FOREIGN KEY ("station_id") REFERENCES "public"."stations"("station_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "seat_templates_list" ADD CONSTRAINT "seat_templates_list_carriage_type_id_fkey" FOREIGN KEY ("carriage_type_id") REFERENCES "public"."carriage_type_list"("carriage_type_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "trips" ADD CONSTRAINT "trips_route_id_fkey" FOREIGN KEY ("route_id") REFERENCES "public"."routes"("route_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "refunds" ADD CONSTRAINT "refunds_ticket_id_fkey" FOREIGN KEY ("ticket_id") REFERENCES "public"."ticket_segment"("ticket_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "system_logs" ADD CONSTRAINT "system_logs_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."users"("user_id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "idx_passengers_user_id" ON "passengers" USING btree ("user_id" uuid_ops);--> statement-breakpoint
-CREATE INDEX "idx_system_logs_user_id_created_at" ON "system_logs" USING btree ("user_id" timestamptz_ops,"created_at" timestamptz_ops);
-*/
+ALTER TABLE "refunds" ADD CONSTRAINT "refunds_ticket_id_fkey" FOREIGN KEY ("ticket_id") REFERENCES "public"."ticket_segment"("ticket_id") ON DELETE restrict ON UPDATE no action;

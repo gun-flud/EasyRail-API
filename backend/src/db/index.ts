@@ -5,7 +5,7 @@ import * as relations from './relations.js';
 
 import type { Pool } from 'pg';
 
-export default function createDb(pool: Pool) {
+export function createDb(pool: Pool) {
 	return drizzle({ client: pool, 
                      schema: { ...schema, ...relations } 
                     });

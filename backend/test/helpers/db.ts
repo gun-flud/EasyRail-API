@@ -1,11 +1,8 @@
 import { env } from '../../src/config/env.js';
-import fs from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { createPool } from '../../src/db/pool.js';
 import type { Pool } from 'pg';
-
-const MIGRATIONS_DIR = fileURLToPath(new URL('../../../migrations', import.meta.url));
+import {createDb} from '../../src/db/index.js';
+import { migrationsRunner } from '../../src/db/migrate.js';
 
 function getTestDatabaseUrl(): string {
   const url = env.TEST_DATABASE_URL;
@@ -60,19 +57,10 @@ export async function setupTestDb(): Promise<Pool> {
   
   try{
     await pool.query('DROP SCHEMA IF EXISTS public CASCADE');
+    await pool.query('DROP SCHEMA IF EXISTS drizzle CASCADE');
     await pool.query('CREATE SCHEMA public');
 
-    const entries = await fs.readdir(MIGRATIONS_DIR);
-    const migrationFiles = entries
-      .filter((file) => file.endsWith('.sql') && file !== '02_seed.sql')
-      .sort();
-
-    for (const file of migrationFiles) {
-      const sql = await fs.readFile(path.join(MIGRATIONS_DIR, file), 'utf8');
-      if (sql.trim().length > 0) {
-        await pool.query(sql);
-      }
-    }
+    await migrationsRunner(createDb(pool));
 
     return pool;
   } catch(error) {
