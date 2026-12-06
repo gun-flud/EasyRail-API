@@ -46,14 +46,23 @@ sequenceDiagram
         Svc-->>API: Payment processed acknowledgment (status: PROCESSED)
         API-->>Bank: 200 OK (status: accepted)
         end
-    else Payment status is FAILURE (Card declined or timeout)
+    else Payment status is FAILURE (Card declined or bank error)
         rect rgb(255, 235, 235)
-        Note over API, DB: Failure: Payment declined by issuing bank (Release Seat Hold)
-        Svc->>+DB: Update ticket status to EXPIRED (ticketId, status: EXPIRED, releasedAt: NOW())
-        DB-->>-Svc: Update successful (Seat released back to inventory)
+        Note over API, DB: Failure: Payment declined by bank — check remaining strict 10-min TTL
+        Svc->>+DB: Check hold_expires_at for ticketId (ticket_segment)
+        DB-->>-Svc: Return status and remainingTTL
 
-        Svc->>+UI: Push WebSocket notification (event: PAYMENT_FAILED, reason: Card declined)
-        UI-->>-P: Friendly alert: "Payment was declined by your bank. The seat reservation has expired."
+        alt Hold TTL is still active (TTL > 0)
+            Svc->>+UI: Push WebSocket notification (event: PAYMENT_FAILED, retryAvailable: true)
+            UI-->>-P: Friendly alert: "Payment failed. Your seat is still held within the 10-min TTL — you can retry payment."
+            Note over P, DB: Hold stays HELD within strict 10-min TTL (no extra time added)
+        else Hold TTL has expired (TTL <= 0 or no webhook received before timeout)
+            Svc->>+DB: Update ticket status to EXPIRED (ticketId, status: EXPIRED, releasedAt: NOW())
+            DB-->>-Svc: Update successful (Seat released back to inventory)
+
+            Svc->>+UI: Push WebSocket notification (event: PAYMENT_FAILED, expired: true)
+            UI-->>-P: Friendly alert: "Payment failed and 10-min hold expired. Please reselect your seat."
+        end
 
         Svc-->>API: Payment failure acknowledgment (status: FAILED)
         API-->>Bank: 200 OK (status: acknowledged)

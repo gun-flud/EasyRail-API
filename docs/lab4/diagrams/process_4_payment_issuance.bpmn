@@ -1,0 +1,418 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="Definitions_Proc_4_Payment"
+                  targetNamespace="http://easyrail.api/bpmn/lab4">
+
+  <bpmn:collaboration id="Collab_4_Payment">
+    <bpmn:participant id="Participant_Passenger" name="Passenger" />
+    <bpmn:participant id="Participant_EasyRail" name="EasyRail System" processRef="Proc_4_Payment" />
+    <bpmn:participant id="Participant_LiqPay" name="LiqPay (Payment Processor)" />
+    <bpmn:messageFlow id="P4_MF1" name="POST /payments/webhook (HMAC-SHA256)" sourceRef="Participant_LiqPay" targetRef="P4_CatchWebhook" />
+    <bpmn:messageFlow id="P4_MF2" name="WS: PAYMENT_FAILED (Retry)" sourceRef="P4_WSRetry" targetRef="Participant_Passenger" />
+    <bpmn:messageFlow id="P4_MF3" name="WS: TICKET_ISSUED (QR/PDF)" sourceRef="P4_WSOk" targetRef="Participant_Passenger" />
+    <bpmn:messageFlow id="P4_MF4" name="Email: Electronic Ticket" sourceRef="P4_Email" targetRef="Participant_Passenger" />
+    <bpmn:messageFlow id="P4_MF5" name="WS/Email: Hold Expired" sourceRef="P4_NotifyExp" targetRef="Participant_Passenger" />
+  </bpmn:collaboration>
+
+  <bpmn:process id="Proc_4_Payment" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_Proc_4_Payment">
+      <bpmn:lane id="Lane_Web4" name="Web Client">
+        <bpmn:flowNodeRef>P4_WSRetry</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_EndRetry</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_WSOk</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_API4" name="EasyRail API">
+        <bpmn:flowNodeRef>P4_Start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_GWWait</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_CatchWebhook</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_CatchTimer</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_VerifyHMAC</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_GWPay</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_CheckTTL</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_GWRetry</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_SetExp</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_NotifyExp</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_EndExp</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_Snapshot</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_Fork</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_Email</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_Join</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>P4_EndOk</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_PDF4" name="PDF Worker">
+        <bpmn:flowNodeRef>P4_PDF</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+
+    <bpmn:dataStoreReference id="DS_Postgres4" name="PostgreSQL&#10;Database" />
+
+    <bpmn:startEvent id="P4_Start" name="Redirected to&#10;3D-Secure">
+      <bpmn:outgoing>P4_F1</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <bpmn:eventBasedGateway id="P4_GWWait" name="Wait Webhook&#10;or TTL Timeout">
+      <bpmn:incoming>P4_F1</bpmn:incoming>
+      <bpmn:outgoing>P4_F2</bpmn:outgoing>
+      <bpmn:outgoing>P4_F3</bpmn:outgoing>
+    </bpmn:eventBasedGateway>
+
+    <bpmn:intermediateCatchEvent id="P4_CatchWebhook" name="Receive LiqPay&#10;Webhook">
+      <bpmn:incoming>P4_F2</bpmn:incoming>
+      <bpmn:outgoing>P4_F4</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MsgDef_P4_CatchWebhook" />
+    </bpmn:intermediateCatchEvent>
+
+    <bpmn:intermediateCatchEvent id="P4_CatchTimer" name="10-min TTL&#10;Elapsed">
+      <bpmn:incoming>P4_F3</bpmn:incoming>
+      <bpmn:outgoing>P4_F11</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="TimerDef_P4_CatchTimer" />
+    </bpmn:intermediateCatchEvent>
+
+    <bpmn:serviceTask id="P4_VerifyHMAC" name="Verify HMAC-SHA256&#10;&amp; Payment Status">
+      <bpmn:incoming>P4_F4</bpmn:incoming>
+      <bpmn:outgoing>P4_F5</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:exclusiveGateway id="P4_GWPay" name="Payment&#10;SUCCESS?">
+      <bpmn:incoming>P4_F5</bpmn:incoming>
+      <bpmn:outgoing>P4_F6</bpmn:outgoing>
+      <bpmn:outgoing>P4_F14</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:serviceTask id="P4_CheckTTL" name="Check Remaining&#10;Strict TTL">
+      <bpmn:incoming>P4_F6</bpmn:incoming>
+      <bpmn:outgoing>P4_F7</bpmn:outgoing>
+      <bpmn:property id="Prop_P4_CheckTTL" name="__targetRef_placeholder" />
+      <bpmn:dataInputAssociation id="DIA_P4_CheckTTL">
+        <bpmn:sourceRef>DS_Postgres4</bpmn:sourceRef>
+        <bpmn:targetRef>Prop_P4_CheckTTL</bpmn:targetRef>
+      </bpmn:dataInputAssociation>
+    </bpmn:serviceTask>
+
+    <bpmn:exclusiveGateway id="P4_GWRetry" name="TTL > 0?">
+      <bpmn:incoming>P4_F7</bpmn:incoming>
+      <bpmn:outgoing>P4_F8</bpmn:outgoing>
+      <bpmn:outgoing>P4_F10</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:sendTask id="P4_WSRetry" name="WS: PAYMENT_FAILED&#10;(Retry in TTL)">
+      <bpmn:incoming>P4_F8</bpmn:incoming>
+      <bpmn:outgoing>P4_F9</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:endEvent id="P4_EndRetry" name="Retry Payment&#10;in 10-min TTL">
+      <bpmn:incoming>P4_F9</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:serviceTask id="P4_SetExp" name="Set EXPIRED &amp;&#10;Release Seat">
+      <bpmn:incoming>P4_F10</bpmn:incoming>
+      <bpmn:incoming>P4_F11</bpmn:incoming>
+      <bpmn:outgoing>P4_F12</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="DOA_P4_SetExp">
+        <bpmn:targetRef>DS_Postgres4</bpmn:targetRef>
+      </bpmn:dataOutputAssociation>
+    </bpmn:serviceTask>
+
+    <bpmn:sendTask id="P4_NotifyExp" name="Notify Passenger:&#10;Hold Expired (WS/Email)">
+      <bpmn:incoming>P4_F12</bpmn:incoming>
+      <bpmn:outgoing>P4_F13</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:endEvent id="P4_EndExp" name="Expired:&#10;No Payment">
+      <bpmn:incoming>P4_F13</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:serviceTask id="P4_Snapshot" name="Freeze Snapshot&#10;(PAID, ADR 003)">
+      <bpmn:incoming>P4_F14</bpmn:incoming>
+      <bpmn:outgoing>P4_F15</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="DOA_P4_Snapshot">
+        <bpmn:targetRef>DS_Postgres4</bpmn:targetRef>
+      </bpmn:dataOutputAssociation>
+    </bpmn:serviceTask>
+
+    <bpmn:parallelGateway id="P4_Fork">
+      <bpmn:incoming>P4_F15</bpmn:incoming>
+      <bpmn:outgoing>P4_F16</bpmn:outgoing>
+      <bpmn:outgoing>P4_F17</bpmn:outgoing>
+      <bpmn:outgoing>P4_F18</bpmn:outgoing>
+    </bpmn:parallelGateway>
+
+    <bpmn:sendTask id="P4_WSOk" name="WS: TICKET_ISSUED&#10;&amp; Show QR/PDF">
+      <bpmn:incoming>P4_F16</bpmn:incoming>
+      <bpmn:outgoing>P4_F19</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:sendTask id="P4_Email" name="Send Ticket&#10;via Email">
+      <bpmn:incoming>P4_F17</bpmn:incoming>
+      <bpmn:outgoing>P4_F20</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:serviceTask id="P4_PDF" name="Generate PDF Ticket&#10;with QR (UUIDv7)">
+      <bpmn:incoming>P4_F18</bpmn:incoming>
+      <bpmn:outgoing>P4_F21</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:parallelGateway id="P4_Join">
+      <bpmn:incoming>P4_F19</bpmn:incoming>
+      <bpmn:incoming>P4_F20</bpmn:incoming>
+      <bpmn:incoming>P4_F21</bpmn:incoming>
+      <bpmn:outgoing>P4_F22</bpmn:outgoing>
+    </bpmn:parallelGateway>
+
+    <bpmn:endEvent id="P4_EndOk" name="Ticket Issued&#10;(Completed)">
+      <bpmn:incoming>P4_F22</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="P4_F1" sourceRef="P4_Start" targetRef="P4_GWWait" />
+    <bpmn:sequenceFlow id="P4_F2" sourceRef="P4_GWWait" targetRef="P4_CatchWebhook" />
+    <bpmn:sequenceFlow id="P4_F3" sourceRef="P4_GWWait" targetRef="P4_CatchTimer" />
+    <bpmn:sequenceFlow id="P4_F4" sourceRef="P4_CatchWebhook" targetRef="P4_VerifyHMAC" />
+    <bpmn:sequenceFlow id="P4_F5" sourceRef="P4_VerifyHMAC" targetRef="P4_GWPay" />
+    <bpmn:sequenceFlow id="P4_F6" name="FAILURE" sourceRef="P4_GWPay" targetRef="P4_CheckTTL" />
+    <bpmn:sequenceFlow id="P4_F7" sourceRef="P4_CheckTTL" targetRef="P4_GWRetry" />
+    <bpmn:sequenceFlow id="P4_F8" name="Yes (TTL &gt; 0)" sourceRef="P4_GWRetry" targetRef="P4_WSRetry" />
+    <bpmn:sequenceFlow id="P4_F9" sourceRef="P4_WSRetry" targetRef="P4_EndRetry" />
+    <bpmn:sequenceFlow id="P4_F10" name="No (TTL &lt;= 0)" sourceRef="P4_GWRetry" targetRef="P4_SetExp" />
+    <bpmn:sequenceFlow id="P4_F11" sourceRef="P4_CatchTimer" targetRef="P4_SetExp" />
+    <bpmn:sequenceFlow id="P4_F12" sourceRef="P4_SetExp" targetRef="P4_NotifyExp" />
+    <bpmn:sequenceFlow id="P4_F13" sourceRef="P4_NotifyExp" targetRef="P4_EndExp" />
+    <bpmn:sequenceFlow id="P4_F14" name="SUCCESS" sourceRef="P4_GWPay" targetRef="P4_Snapshot" />
+    <bpmn:sequenceFlow id="P4_F15" sourceRef="P4_Snapshot" targetRef="P4_Fork" />
+    <bpmn:sequenceFlow id="P4_F16" sourceRef="P4_Fork" targetRef="P4_WSOk" />
+    <bpmn:sequenceFlow id="P4_F17" sourceRef="P4_Fork" targetRef="P4_Email" />
+    <bpmn:sequenceFlow id="P4_F18" sourceRef="P4_Fork" targetRef="P4_PDF" />
+    <bpmn:sequenceFlow id="P4_F19" sourceRef="P4_WSOk" targetRef="P4_Join" />
+    <bpmn:sequenceFlow id="P4_F20" sourceRef="P4_Email" targetRef="P4_Join" />
+    <bpmn:sequenceFlow id="P4_F21" sourceRef="P4_PDF" targetRef="P4_Join" />
+    <bpmn:sequenceFlow id="P4_F22" sourceRef="P4_Join" targetRef="P4_EndOk" />
+  </bpmn:process>
+
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collab_4_Payment">
+      <bpmndi:BPMNShape id="Shape_Participant_Passenger" bpmnElement="Participant_Passenger" isHorizontal="true">
+        <dc:Bounds x="160" y="20" width="1260" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Participant_EasyRail" bpmnElement="Participant_EasyRail" isHorizontal="true">
+        <dc:Bounds x="160" y="170" width="1260" height="710" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Lane_Web4" bpmnElement="Lane_Web4" isHorizontal="true">
+        <dc:Bounds x="190" y="170" width="1230" height="210" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Lane_API4" bpmnElement="Lane_API4" isHorizontal="true">
+        <dc:Bounds x="190" y="380" width="1230" height="360" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Lane_PDF4" bpmnElement="Lane_PDF4" isHorizontal="true">
+        <dc:Bounds x="190" y="740" width="1230" height="140" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Participant_LiqPay" bpmnElement="Participant_LiqPay" isHorizontal="true">
+        <dc:Bounds x="160" y="940" width="1260" height="85" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_DS_Postgres4" bpmnElement="DS_Postgres4">
+        <dc:Bounds x="560" y="665" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="545" y="720" width="80" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_P4_Start" bpmnElement="P4_Start">
+        <dc:Bounds x="235" y="452" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P4_GWWait" bpmnElement="P4_GWWait">
+        <dc:Bounds x="325" y="445" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P4_CatchWebhook" bpmnElement="P4_CatchWebhook">
+        <dc:Bounds x="430" y="452" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P4_CatchTimer" bpmnElement="P4_CatchTimer">
+        <dc:Bounds x="430" y="582" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P4_VerifyHMAC" bpmnElement="P4_VerifyHMAC">
+        <dc:Bounds x="520" y="430" width="135" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P4_GWPay" bpmnElement="P4_GWPay" isMarkerVisible="true">
+        <dc:Bounds x="700" y="445" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P4_CheckTTL" bpmnElement="P4_CheckTTL">
+        <dc:Bounds x="520" y="540" width="130" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P4_GWRetry" bpmnElement="P4_GWRetry" isMarkerVisible="true">
+        <dc:Bounds x="700" y="547" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P4_WSRetry" bpmnElement="P4_WSRetry">
+        <dc:Bounds x="660" y="235" width="135" height="75" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P4_EndRetry" bpmnElement="P4_EndRetry">
+        <dc:Bounds x="845" y="254" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P4_SetExp" bpmnElement="P4_SetExp">
+        <dc:Bounds x="665" y="635" width="130" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P4_NotifyExp" bpmnElement="P4_NotifyExp">
+        <dc:Bounds x="830" y="635" width="140" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P4_EndExp" bpmnElement="P4_EndExp">
+        <dc:Bounds x="1005" y="649" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P4_Snapshot" bpmnElement="P4_Snapshot">
+        <dc:Bounds x="810" y="430" width="130" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P4_Fork" bpmnElement="P4_Fork">
+        <dc:Bounds x="975" y="445" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P4_WSOk" bpmnElement="P4_WSOk">
+        <dc:Bounds x="1030" y="235" width="135" height="75" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P4_Email" bpmnElement="P4_Email">
+        <dc:Bounds x="1120" y="430" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P4_PDF" bpmnElement="P4_PDF">
+        <dc:Bounds x="1055" y="770" width="140" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P4_Join" bpmnElement="P4_Join">
+        <dc:Bounds x="1270" y="445" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P4_EndOk" bpmnElement="P4_EndOk">
+        <dc:Bounds x="1340" y="452" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="Edge_P4_F1" bpmnElement="P4_F1">
+        <di:waypoint x="271" y="470" />
+        <di:waypoint x="325" y="470" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_F2" bpmnElement="P4_F2">
+        <di:waypoint x="375" y="470" />
+        <di:waypoint x="430" y="470" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_F3" bpmnElement="P4_F3">
+        <di:waypoint x="375" y="470" />
+        <di:waypoint x="403" y="470" />
+        <di:waypoint x="403" y="600" />
+        <di:waypoint x="430" y="600" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_F4" bpmnElement="P4_F4">
+        <di:waypoint x="466" y="470" />
+        <di:waypoint x="520" y="470" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_F5" bpmnElement="P4_F5">
+        <di:waypoint x="655" y="470" />
+        <di:waypoint x="700" y="470" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_F6" bpmnElement="P4_F6">
+        <di:waypoint x="725" y="495" />
+        <di:waypoint x="725" y="573" />
+        <di:waypoint x="650" y="573" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_F7" bpmnElement="P4_F7">
+        <di:waypoint x="650" y="573" />
+        <di:waypoint x="700" y="572" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_F8" bpmnElement="P4_F8">
+        <di:waypoint x="700" y="572" />
+        <di:waypoint x="675" y="572" />
+        <di:waypoint x="675" y="310" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_F9" bpmnElement="P4_F9">
+        <di:waypoint x="795" y="273" />
+        <di:waypoint x="845" y="272" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_F10" bpmnElement="P4_F10">
+        <di:waypoint x="725" y="597" />
+        <di:waypoint x="730" y="635" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_F11" bpmnElement="P4_F11">
+        <di:waypoint x="448" y="618" />
+        <di:waypoint x="448" y="668" />
+        <di:waypoint x="665" y="668" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_F12" bpmnElement="P4_F12">
+        <di:waypoint x="795" y="668" />
+        <di:waypoint x="830" y="668" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_F13" bpmnElement="P4_F13">
+        <di:waypoint x="970" y="668" />
+        <di:waypoint x="1005" y="667" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_F14" bpmnElement="P4_F14">
+        <di:waypoint x="750" y="470" />
+        <di:waypoint x="810" y="470" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_F15" bpmnElement="P4_F15">
+        <di:waypoint x="940" y="470" />
+        <di:waypoint x="975" y="470" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_F16" bpmnElement="P4_F16">
+        <di:waypoint x="1000" y="445" />
+        <di:waypoint x="1000" y="273" />
+        <di:waypoint x="1030" y="273" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_F17" bpmnElement="P4_F17">
+        <di:waypoint x="1025" y="470" />
+        <di:waypoint x="1120" y="470" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_F18" bpmnElement="P4_F18">
+        <di:waypoint x="1000" y="495" />
+        <di:waypoint x="1000" y="810" />
+        <di:waypoint x="1055" y="810" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_F19" bpmnElement="P4_F19">
+        <di:waypoint x="1165" y="273" />
+        <di:waypoint x="1295" y="273" />
+        <di:waypoint x="1295" y="445" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_F20" bpmnElement="P4_F20">
+        <di:waypoint x="1240" y="470" />
+        <di:waypoint x="1270" y="470" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_F21" bpmnElement="P4_F21">
+        <di:waypoint x="1195" y="810" />
+        <di:waypoint x="1295" y="810" />
+        <di:waypoint x="1295" y="495" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_F22" bpmnElement="P4_F22">
+        <di:waypoint x="1320" y="470" />
+        <di:waypoint x="1340" y="470" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_P4_MF1" bpmnElement="P4_MF1">
+        <di:waypoint x="448" y="940" />
+        <di:waypoint x="448" y="488" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_MF2" bpmnElement="P4_MF2">
+        <di:waypoint x="728" y="235" />
+        <di:waypoint x="728" y="100" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_MF3" bpmnElement="P4_MF3">
+        <di:waypoint x="1098" y="235" />
+        <di:waypoint x="1098" y="100" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_MF4" bpmnElement="P4_MF4">
+        <di:waypoint x="1180" y="430" />
+        <di:waypoint x="1180" y="100" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P4_MF5" bpmnElement="P4_MF5">
+        <di:waypoint x="900" y="635" />
+        <di:waypoint x="900" y="610" />
+        <di:waypoint x="955" y="610" />
+        <di:waypoint x="955" y="100" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_DIA_P4_CheckTTL" bpmnElement="DIA_P4_CheckTTL">
+        <di:waypoint x="585" y="665" />
+        <di:waypoint x="585" y="605" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_DOA_P4_SetExp" bpmnElement="DOA_P4_SetExp">
+        <di:waypoint x="730" y="700" />
+        <di:waypoint x="585" y="665" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_DOA_P4_Snapshot" bpmnElement="DOA_P4_Snapshot">
+        <di:waypoint x="875" y="510" />
+        <di:waypoint x="585" y="665" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
