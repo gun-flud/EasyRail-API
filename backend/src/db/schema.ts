@@ -108,11 +108,9 @@ export const carriageTypeList = pgTable("carriage_type_list", {
 	carriageTypeId: uuid("carriage_type_id").default(sql`uuidv7()`).primaryKey().notNull(),
 	carriageType: carriageType("carriage_type").notNull(),
 	carriageTypePriceMultiplier: integer("carriage_type_price_multiplier").default(100).notNull(),
-	numberOfSeats: integer("number_of_seats").notNull(),
 }, (table) => [
 	unique("carriage_type_list_carriage_type_key").on(table.carriageType),
 	check("carriage_type_list_carriage_type_price_multiplier_check", sql`carriage_type_price_multiplier > 0`),
-	check("carriage_type_list_number_of_seats_check", sql`number_of_seats > 0`),
 ]);
 
 export const carriages = pgTable("carriages", {
@@ -146,6 +144,17 @@ export const routes = pgTable("routes", {
 }, (table) => [
 	unique("routes_route_number_key").on(table.routeNumber),
 	check("routes_base_segment_price_check", sql`base_segment_price > 0`),
+]);
+
+export const routeDays = pgTable("route_days", {
+	routeId: uuid("route_id").primaryKey().notNull(),
+	dayOfWeek: dayOfWeek("day_of_week").primaryKey().notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.routeId],
+			foreignColumns: [routes.routeId],
+			name: "route_id_fkey"
+		}).onDelete("cascade"),
 ]);
 
 export const stops = pgTable("stops", {
