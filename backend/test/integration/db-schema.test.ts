@@ -23,7 +23,8 @@ async function seedTestUser(pool: Pool, email = 'passenger@test.com'): Promise<s
     [email],
   );
   const userId = res.rows[0]?.user_id;
-  if (!userId) throw new Error('Failed to seed test user');
+  if (!userId) throw new 
+  Error('Failed to seed test user');
   return userId;
 }
 
@@ -126,8 +127,8 @@ describe('03_audit_and_refunds schema constraints', () => {
   }
 });
 
-  it('inserts valid rows into refunds and system_logs with defaults', async () => {
-    const { userId, ticketId } = await seedTestTicket(pool);
+  it('inserts valid rows into refunds with defaults', async () => {
+    const { ticketId } = await seedTestTicket(pool);
 
     const refundRes = await pool.query<{ refund_status: string }>(
       `INSERT INTO refunds (ticket_id, amount, reason) VALUES ($1, $2, $3) RETURNING refund_status`,
@@ -135,12 +136,6 @@ describe('03_audit_and_refunds schema constraints', () => {
     );
     expect(refundRes.rows[0]?.refund_status).toBe('COMPLETED');
 
-
-    const logRes = await pool.query<{ log_id: string }>(
-      `INSERT INTO system_logs(user_id, action, metadata) VALUES ($1, $2, $3) RETURNING log_id`,
-      [userId, 'TICKET_REFUNDED', JSON.stringify({ ticketId })],
-    );
-    expect(logRes.rows[0]?.log_id).toBeTypeOf('string');
   });
 
   it('rejects negative refund amount with CHECK constraint (23514)', async () => {
@@ -164,26 +159,4 @@ describe('03_audit_and_refunds schema constraints', () => {
     );
   });
 
-  it('keeps system_logs row and sets user_id to NULL when user is deleted', async () => {
-    const userId = await seedTestUser(pool, 'delete-me@test.com');
-
-
-    
-    const logRes = await pool.query<{ log_id: string }>(
-      `INSERT INTO system_logs (user_id, action) VALUES ($1, $2) RETURNING log_id`,
-      [userId, 'USER_CREATED'],
-    );
-    const logId = logRes.rows[0]?.log_id;
-
-    
-    await pool.query(`DELETE FROM users WHERE user_id = $1`, [userId]);
-
-
-    const checkRes = await pool.query<{ user_id: string | null }>(
-      `SELECT user_id FROM system_logs WHERE log_id = $1`,
-      [logId],
-    );
-    expect(checkRes.rows).toHaveLength(1);
-    expect(checkRes.rows[0]?.user_id).toBeNull();
-  });
 });

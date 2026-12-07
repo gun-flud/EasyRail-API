@@ -43,7 +43,7 @@ export function buildApp(options: BuildAppOptions = {}) {
 
 		app.get('/health/ready', async (_request, reply) => {
 			try {
-				await checkDbConnection(app.db);
+				await checkDbConnection(app.pool);
 				return { status: 'ok', db: 'healthy' };
 			} catch (err) {
 				app.log.error(err, 'Database readiness check failed');
