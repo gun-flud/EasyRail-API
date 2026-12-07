@@ -23,7 +23,8 @@ async function seedTestUser(pool: Pool, email = 'passenger@test.com'): Promise<s
     [email],
   );
   const userId = res.rows[0]?.user_id;
-  if (!userId) throw new Error('Failed to seed test user');
+  if (!userId) throw new 
+  Error('Failed to seed test user');
   return userId;
 }
 
@@ -126,8 +127,8 @@ describe('03_audit_and_refunds schema constraints', () => {
   }
 });
 
-  it('inserts valid rows into refunds and system_logs with defaults', async () => {
-    const { userId, ticketId } = await seedTestTicket(pool);
+  it('inserts valid rows into refunds with defaults', async () => {
+    const { ticketId } = await seedTestTicket(pool);
 
     const refundRes = await pool.query<{ refund_status: string }>(
       `INSERT INTO refunds (ticket_id, amount, reason) VALUES ($1, $2, $3) RETURNING refund_status`,

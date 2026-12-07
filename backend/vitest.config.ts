@@ -11,5 +11,6 @@ export default defineConfig({
             include: ['src/**/*.ts'],
             exclude: ['src/server.ts', 'src/db/schema.ts', '**/*.test.ts'],
         },
+        isolate: false
     }, 
 });
