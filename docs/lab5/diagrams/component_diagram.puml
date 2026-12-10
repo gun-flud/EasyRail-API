@@ -6,7 +6,6 @@ title EasyRail — Component Diagram (Lab 5)
 actor Passenger as Actor
 
 component "LiqPay Payment Gateway" as LiqPay <<external>>
-component "OAuth2 / IdP" as IdP <<external>>
 component "SMTP / Email" as SMTP <<external>>
 
 component "EasyRail Core System" as Core {
@@ -14,7 +13,6 @@ component "EasyRail Core System" as Core {
   portin pWh
   portout pPsp
   portout pMail
-  portout pOidc
 
   component "Web Client (SPA)" as UI
   component "Fastify API Gateway" as GW
@@ -23,7 +21,7 @@ component "EasyRail Core System" as Core {
   component "Passenger\n(companions)" as Pas
   component "Booking & Hold\n(TTL, SKIP LOCKED)" as Book
   component "Ticket Worker\n(PDF, QR UUIDv7)" as Pdf
-  component "Data Access (pg)" as DAL
+  component "Data Access (Drizzle / pg.Pool)" as DAL
   database "PostgreSQL 18 (Core DB)\nusers · passengers · trips · ticket_segment" as CoreDB
 
   interface IRestAPI
@@ -78,9 +76,5 @@ Book --> pPsp
 pPsp --> LiqPay : payment
 Book --> pMail
 pMail --> SMTP : SMTP (TCP)
-
-' --- OAuth2: видаліть ці 3 рядки і pOidc, якщо в Завданні 2 немає UC на вхід через IdP ---
-Auth --> pOidc
-pOidc --> IdP : OIDC
 
 @enduml
