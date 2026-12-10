@@ -54,7 +54,7 @@
 | `InvSvc` | Inventory Service | Service | Lazy Evaluation місць (ADR 002), перевірка перетину інтервалів `max < min` | `IInventoryService` | `IDataAccess` | UC-04; REQ-EARS-ST-01, UW-02, UB-03; ADR 002 |
 | `BookSvc` | Booking & Hold Service | Service | 10-хв холд, TTL, `SKIP LOCKED`, Snapshot (ADR 003), вебхук LiqPay, refund, email-out | `IBookingService` | `IDataAccess`, `IPdfGenerator`, `pWh`, `pPsp`, `pMail` | UC-05..UC-09, UC-13..UC-15; REQ-EARS-EV-01, EV-02, EV-04, UW-01, UW-03, ST-01, ST-02; ADR 003, 006, 007 |
 | `UserSvc` | Passenger Service | Service | Автозбереження попутника, профіль, історія поїздок; **без auth** (auth — в Auth Service) | `IPassengerService` | `IDataAccess` | UC-10..UC-12, UC-16..UC-20; REQ-EARS-EV-03, ST-03 |
-| `PdfWorker` | Ticket Worker | Worker | Генерація PDF-квитка з QR-кодом (`UUIDv7`) | `IPdfGenerator` | — | UC-15; REQ-EARS-EV-02 (PDF) |
+| `PdfWorker` | Ticket Worker | Worker | Генерація PDF-квитка з QR-кодом (`UUIDv7`) | `IPdfGenerator` | `IDataAccess` | UC-15; REQ-EARS-EV-02 (PDF) |
 | `DAL` | Drizzle ORM & PgPool | Data Access | Транзакції, `FOR UPDATE SKIP LOCKED`, connection pooling | `IDataAccess` | — | REQ-NFR-REL-01; ADR 007 |
 | `DB` | PostgreSQL 16 (Core DB) | DB | `trips`, `ticket_segment`, `passengers`, `stations`, `routes`, `stops`, `carriages`, `carriage_type`, `seat_templates`, `payment_transaction_id` | — | — | ERD Завдання 1; ADR 001–008 |
 

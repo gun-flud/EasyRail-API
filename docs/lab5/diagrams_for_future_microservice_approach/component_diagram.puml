@@ -1,0 +1,96 @@
+@startuml EasyRail_Components
+skinparam componentStyle uml2
+skinparam linetype ortho
+title EasyRail — Component Diagram (Lab 5)
+
+actor Passenger as Actor
+
+component "LiqPay Payment Gateway" as LiqPay <<external>>
+component "OAuth2 / IdP" as IdP <<external>>
+component "SMTP / Email" as SMTP <<external>>
+
+interface IAuth
+
+component "EasyRail Core System" as Core {
+  portin pWeb
+  portin pWh
+  portout pPsp
+  portout pMail
+  portout pAuth
+
+  component "Web Client (SPA)" as UI
+  component "Fastify API Gateway" as GW
+  component "Inventory\n(lazy, ADR 002)" as Inv
+  component "Passenger\n(companions)" as Pas
+  component "Booking & Hold\n(TTL, SKIP LOCKED)" as Book
+  component "Ticket Worker\n(PDF, QR UUIDv7)" as Pdf
+  component "Data Access (pg)" as DAL
+  database "PostgreSQL 18 (Core DB)" as CoreDB
+
+  interface IRestAPI
+  interface IWebSocketPush
+  interface IInventoryService
+  interface IPassengerService
+  interface IBookingService
+  interface IPdfGenerator
+  interface IDataAccess
+}
+
+component "Auth Service (separate deploy)" as AuthBox {
+  portin pAuthIn
+  portout pOidc
+
+  component "Auth Service\n(login, JWT, refresh)" as Auth
+  component "Data Access (Auth)" as AuthDAL
+  database "PostgreSQL (Auth DB)" as AuthDB
+}
+
+' --- вхід користувача через порт ---
+Actor --> pWeb : HTTPS / WSS
+pWeb --> UI
+
+' --- UI <-> Gateway ---
+GW -up- IRestAPI
+UI ..> IRestAPI
+GW -up- IWebSocketPush
+UI ..> IWebSocketPush
+
+' --- Gateway -> сервіси ---
+Inv -up- IInventoryService
+Pas -up- IPassengerService
+Book -up- IBookingService
+GW ..> IInventoryService
+GW ..> IPassengerService
+GW ..> IBookingService
+
+' --- PDF ---
+Pdf -left- IPdfGenerator
+Book ..> IPdfGenerator
+
+' --- доступ до даних ---
+DAL -up- IDataAccess
+Inv ..> IDataAccess
+Pas ..> IDataAccess
+Book ..> IDataAccess
+Pdf ..> IDataAccess
+DAL --> CoreDB : SQL / TCP
+
+' --- зовнішні інтеграції через порти ---
+LiqPay --> pWh : webhook
+pWh --> GW
+Book --> pPsp
+pPsp --> LiqPay : payment
+Book --> pMail
+pMail --> SMTP : SMTP (TCP)
+
+' --- Auth ---
+GW --> pAuth
+pAuth ..> IAuth : gRPC
+IAuth - pAuthIn
+pAuthIn --> Auth
+Auth --> AuthDAL
+AuthDAL --> AuthDB : SQL / TCP
+Auth --> pOidc
+pOidc --> IdP : OIDC
+
+@enduml
