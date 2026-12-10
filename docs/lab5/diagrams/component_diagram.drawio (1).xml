@@ -134,7 +134,7 @@
         <mxCell id="AeNoEczVYVK6FaDfg1ru-39" parent="1" style="html=1;dropTarget=0;whiteSpace=wrap;fillColor=#faf5ff;strokeColor=#805ad5;strokeWidth=1.5;rounded=1;arcSize=8;" value="&lt;b&gt;Drizzle ORM &amp;amp; PgPool&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px;color:#718096;&quot;&gt;transactions&lt;/font&gt;" vertex="1">
           <mxGeometry height="58" width="210" x="717" y="780" as="geometry" />
         </mxCell>
-        <mxCell id="AeNoEczVYVK6FaDfg1ru-40" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#fff5f5;strokeColor=#e53e3e;strokeWidth=1.5;" value="&lt;b&gt;PostgreSQL 16 (Core DB)&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px;color:#718096;&quot;&gt;trips · ticket_segment · passengers&lt;/font&gt;" vertex="1">
+        <mxCell id="AeNoEczVYVK6FaDfg1ru-40" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#fff5f5;strokeColor=#e53e3e;strokeWidth=1.5;" value="&lt;b&gt;PostgreSQL 18 (Core DB)&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px;color:#718096;&quot;&gt;trips · ticket_segment · passengers&lt;/font&gt;" vertex="1">
           <mxGeometry height="90" width="310" x="667" y="921" as="geometry" />
         </mxCell>
         <mxCell id="AeNoEczVYVK6FaDfg1ru-42" parent="1" style="whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4a5568;strokeWidth=1.5;fontSize=10.5;fontStyle=1;fontColor=#2c5282;labelPosition=right;verticalLabelPosition=middle;align=left;verticalAlign=middle;spacingLeft=4;" value="pOidc&amp;nbsp;" vertex="1">
