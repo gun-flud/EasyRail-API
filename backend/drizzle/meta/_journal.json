@@ -5,15 +5,8 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1796599161838,
-      "tag": "0000_opposite_the_call",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1796675926980,
-      "tag": "0001_sharp_queen_noir",
+      "when": 1797267888828,
+      "tag": "0000_db_schema_normalization",
       "breakpoints": true
     }
   ]
