@@ -311,7 +311,7 @@ export const stops = pgTable(
 			foreignColumns: [stations.stationId],
 			name: 'stops_station_id_fkey',
 		}).onDelete('restrict'),
-		unique('uq_stops_route_order').on(table.stopOrder, table.routeId),
+		unique('uq_stops_route_order').on(table.routeId, table.stopOrder),
 		unique('uq_stops_route_station').on(table.stationId, table.routeId),
 		check('stops_arrival_offset_minutes_check', sql`arrival_offset_minutes >= 0`),
 		check('stops_stop_order_check', sql`stop_order > 0`),
