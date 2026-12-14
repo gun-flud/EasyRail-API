@@ -4,6 +4,7 @@ import {
 	primaryKey,
 	unique,
 	check,
+	index,
 	uuid,
 	integer,
 	timestamp,
@@ -104,6 +105,18 @@ export const ticketSegment = pgTable(
 		check('ticket_segment_price_check', sql`price > 0`),
 		check('chk_ticket_stop_order', sql`from_stop_order < to_stop_order`),
 		check('chk_ticket_stops', sql`from_stop_id <> to_stop_id`),
+		index('idx_ticket_segment_order_id').on(table.orderId),
+		index('idx_ticket_segment_passenger_id').on(table.passengerId),
+		index('idx_ticket_segment_trip_id').on(table.tripId),
+		index('idx_ticket_segment_carriage_id').on(table.carriageId),
+		index('idx_ticket_segment_seat_id').on(table.seatId),
+		index('idx_ticket_segment_from_stop_id').on(table.fromStopId),
+		index('idx_ticket_segment_to_stop_id').on(table.toStopId),
+		index('idx_ticket_segment_trip_stop_orders').on(
+			table.tripId,
+			table.fromStopOrder,
+			table.toStopOrder,
+		),
 	],
 );
 
@@ -130,6 +143,7 @@ export const orders = pgTable(
 			foreignColumns: [users.userId],
 			name: 'orders_user_id_fkey',
 		}).onDelete('restrict'),
+		index('idx_orders_user_id').on(table.userId),
 		unique('orders_payment_transaction_id_key').on(table.paymentTransactionId),
 		check('orders_hold_expires_at_check', sql`hold_expires_at >= created_at`),
 	],
@@ -188,6 +202,7 @@ export const passengers = pgTable(
 			foreignColumns: [users.userId],
 			name: 'passengers_user_id_fkey',
 		}).onDelete('cascade'),
+		index('idx_passengers_user_id').on(table.userId),
 	],
 );
 
