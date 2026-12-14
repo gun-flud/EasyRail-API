@@ -337,7 +337,7 @@ export const seatTemplatesList = pgTable(
 			foreignColumns: [carriageTypeList.carriageTypeId],
 			name: 'seat_templates_list_carriage_type_id_fkey',
 		}).onDelete('cascade'),
-		unique('uq_seat_templates_type_number').on(table.seatNumber, table.carriageTypeId),
+		unique('uq_seat_templates_type_number').on(table.carriageTypeId, table.seatNumber),
 		check('seat_templates_list_seat_number_check', sql`seat_number > 0`),
 	],
 );
