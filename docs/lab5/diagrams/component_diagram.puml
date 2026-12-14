@@ -1,0 +1,80 @@
+@startuml EasyRail_Components
+skinparam componentStyle uml2
+skinparam linetype ortho
+title EasyRail — Component Diagram (Lab 5)
+
+actor Passenger as Actor
+
+component "LiqPay Payment Gateway" as LiqPay <<external>>
+component "SMTP / Email" as SMTP <<external>>
+
+component "EasyRail Core System" as Core {
+  portin pWeb
+  portin pWh
+  portout pPsp
+  portout pMail
+
+  component "Web Client (SPA)" as UI
+  component "Fastify API Gateway" as GW
+  component "Auth\n(login, JWT sign/verify)" as Auth
+  component "Inventory\n(lazy, ADR 002)" as Inv
+  component "Passenger\n(companions)" as Pas
+  component "Booking & Hold\n(TTL, SKIP LOCKED)" as Book
+  component "Ticket Worker\n(PDF, QR UUIDv7)" as Pdf
+  component "Data Access (Drizzle / pg.Pool)" as DAL
+  database "PostgreSQL 18 (Core DB)\nusers · passengers · trips · ticket_segment" as CoreDB
+
+  interface IRestAPI
+  interface IWebSocketPush
+  interface IAuth
+  interface IInventoryService
+  interface IPassengerService
+  interface IBookingService
+  interface IPdfGenerator
+  interface IDataAccess
+}
+
+' --- вхід користувача через порт ---
+Actor --> pWeb : HTTPS / WSS
+pWeb --> UI
+
+' --- UI <-> Gateway ---
+GW -up- IRestAPI
+UI ..> IRestAPI
+GW -up- IWebSocketPush
+UI ..> IWebSocketPush
+
+' --- Auth як внутрішній модуль ---
+Auth -up- IAuth
+GW ..> IAuth
+
+' --- Gateway -> сервіси ---
+Inv -up- IInventoryService
+Pas -up- IPassengerService
+Book -up- IBookingService
+GW ..> IInventoryService
+GW ..> IPassengerService
+GW ..> IBookingService
+
+' --- PDF ---
+Pdf -left- IPdfGenerator
+Book ..> IPdfGenerator
+
+' --- доступ до даних (одна спільна Core DB) ---
+DAL -up- IDataAccess
+Auth ..> IDataAccess
+Inv ..> IDataAccess
+Pas ..> IDataAccess
+Book ..> IDataAccess
+Pdf ..> IDataAccess
+DAL --> CoreDB : SQL / TCP
+
+' --- зовнішні інтеграції через порти ---
+LiqPay --> pWh : webhook
+pWh --> GW
+Book --> pPsp
+pPsp --> LiqPay : payment
+Book --> pMail
+pMail --> SMTP : SMTP (TCP)
+
+@enduml
