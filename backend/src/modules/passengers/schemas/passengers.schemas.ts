@@ -24,6 +24,26 @@ export const passengersListResponseSchema = z.object({
 	items: z.array(passengerResponseSchema),
 });
 
+export const listPassengersSchema = {
+	tags: ['Passengers'],
+	summary: 'List saved passengers',
+	querystring: listPassengersQuerySchema,
+	response: { 200: passengersListResponseSchema },
+};
+
+export const createPassengerSchema = {
+	tags: ['Passengers'],
+	summary: 'Create saved passenger',
+	body: createPassengerBodySchema,
+	response: { 201: passengerResponseSchema },
+};
+
+export const deletePassengerSchema = {
+	tags: ['Passengers'],
+	summary: 'Delete saved passenger',
+	params: passengerParamsSchema,
+};
+
 export type CreatePassengerInput = z.infer<typeof createPassengerBodySchema>;
 export type ListPassengersQuery = z.infer<typeof listPassengersQuerySchema>;
 export type PassengerDto = z.infer<typeof passengerResponseSchema>;

@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ConflictError, NotFoundError } from '../../../shared/errors/app-error.js';
+import {
+	ConflictError,
+	NotFoundError,
+	UnauthorizedError,
+} from '../../../shared/errors/app-error.js';
 import type { PassengersRepository } from '../repositories/passengers.repository.js';
 import { createPassengersService } from '../services/passengers.service.js';
 
@@ -18,6 +22,12 @@ describe('passengers.service', () => {
 
 	beforeEach(() => {
 		vi.clearAllMocks();
+	});
+
+	it('throws UnauthorizedError when userId is missing', async () => {
+		await expect(service.list(undefined, { limit: 20, offset: 0 })).rejects.toThrow(
+			UnauthorizedError,
+		);
 	});
 
 	it('lists saved passengers for current user with pagination', async () => {
@@ -56,9 +66,10 @@ describe('passengers.service', () => {
 		await expect(service.remove(USER_ID, PASSENGER_ID)).rejects.toThrow(NotFoundError);
 	});
 
-	it('throws ConflictError on PostgreSQL foreign key violation (23503)', async () => {
-		const fkError = Object.assign(new Error('foreign key violation'), { code: '23503' });
-		mockRepository.deleteByIdAndUser.mockRejectedValueOnce(fkError);
+	it('throws ConflictError on Drizzle-wrapped PostgreSQL foreign key violation (23503)', async () => {
+		const pgError = Object.assign(new Error('foreign key violation'), { code: '23503' });
+		const drizzleError = new Error('Failed query', { cause: pgError });
+		mockRepository.deleteByIdAndUser.mockRejectedValueOnce(drizzleError);
 
 		await expect(service.remove(USER_ID, PASSENGER_ID)).rejects.toThrow(ConflictError);
 	});
