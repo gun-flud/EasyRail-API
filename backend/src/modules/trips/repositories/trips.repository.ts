@@ -1,0 +1,227 @@
+import { and, asc, eq, gt, or, sql } from 'drizzle-orm';
+
+import type { Database } from '../../../db/index.js';
+import {
+	carriages,
+	carriageTypeList,
+	orders,
+	routes,
+	seatTemplatesList,
+	stations,
+	stops,
+	ticketSegment,
+	trips,
+} from '../../../db/schema.js';
+import type { SearchTripsQuery } from '../schemas/trips.schemas.js';
+
+export interface MatchedTripRow extends Record<string, unknown> {
+	tripId: string;
+	routeNumber: string;
+	routeName: string;
+	trainType: 'INTERCITY' | 'REGIONAL' | 'PASSENGER' | 'FAST' | 'FIRM';
+	baseSegmentPrice: number;
+	delayMinutes: number;
+	fromStation: string;
+	toStation: string;
+	segmentDeparture: string;
+	segmentArrival: string;
+	fromStopOrder: number;
+	toStopOrder: number;
+	carriageTypeId: string;
+	carriageType: 'COUPE' | 'PLATZKART' | 'LUX' | 'SEAT';
+	carriageTypePriceMultiplier: number;
+	totalSeats: number;
+	bookedSeatsCount: number;
+}
+
+async function findTripsByRoute(
+    db: Database, 
+    query: SearchTripsQuery
+): Promise<MatchedTripRow[]> {
+    const dayStart = `${query.date}T00:00:00.000Z`;
+	const dayEnd = `${query.date}T23:59:59.999Z`;
+
+    const result = await db.execute<MatchedTripRow>(
+    sql`WITH matched_trips AS MATERIALIZED (
+			SELECT
+				t.trip_id AS "tripId",
+				r.route_id AS "routeId",
+				r.route_number AS "routeNumber",
+				r.route_name AS "routeName",
+				r.train_type AS "trainType",
+				r.base_segment_price AS "baseSegmentPrice",
+				t.delay_minutes AS "delayMinutes",
+				from_s.station_name AS "fromStation",
+				to_s.station_name AS "toStation",
+				from_st.stop_order AS "fromStopOrder",
+				to_st.stop_order AS "toStopOrder",
+				(t.departure_time + make_interval(mins => from_st.departure_offset_minutes)) AS "segmentDeparture",
+				(t.departure_time + make_interval(mins => to_st.arrival_offset_minutes)) AS "segmentArrival"
+			FROM routes r
+			INNER JOIN trips t ON t.route_id = r.route_id
+			INNER JOIN stops from_st ON from_st.route_id = r.route_id
+			INNER JOIN stations from_s ON from_s.station_id = from_st.station_id
+			INNER JOIN stops to_st ON to_st.route_id = r.route_id
+			INNER JOIN stations to_s ON to_s.station_id = to_st.station_id
+			WHERE r.route_status = 'ACTIVE'
+				AND t.trip_status = 'SCHEDULED'
+				AND from_s.station_id = ${query.fromStationId}
+				AND to_s.station_id = ${query.toStationId}
+				AND from_st.stop_order < to_st.stop_order
+				AND t.departure_time >= (${dayStart}::timestamptz - INTERVAL '2 days')
+				AND t.departure_time <= ${dayEnd}::timestamptz
+				AND (t.departure_time + make_interval(mins => from_st.departure_offset_minutes)) >= ${dayStart}::timestamptz
+				AND (t.departure_time + make_interval(mins => from_st.departure_offset_minutes)) <= ${dayEnd}::timestamptz
+		),
+
+		route_carriages AS (
+			SELECT
+				c.route_id AS "routeId",
+				c_type.carriage_type_id AS "carriageTypeId",
+				c_type.carriage_type AS "carriageType",
+				c_type.carriage_type_price_multiplier AS "carriageTypePriceMultiplier",
+				COUNT(s_type.seat_id)::int AS "totalSeats"
+			FROM (SELECT DISTINCT "routeId" FROM matched_trips) r
+			INNER JOIN carriages c ON c.route_id = r."routeId"
+			INNER JOIN carriage_type_list c_type ON c_type.carriage_type_id = c.carriage_type_id
+			INNER JOIN seat_templates_list s_type ON s_type.carriage_type_id = c_type.carriage_type_id
+			GROUP BY
+				c.route_id,
+				c_type.carriage_type_id,
+				c_type.carriage_type,
+				c_type.carriage_type_price_multiplier
+		),
+
+		count_occupied_seats AS (
+			SELECT
+				COUNT(DISTINCT (ticket.carriage_id, ticket.seat_id))::int AS "bookedSeatsCount",
+				ctl.carriage_type AS "carriageType",
+				trip."tripId"
+			FROM matched_trips trip
+			INNER JOIN ticket_segment ticket ON ticket.trip_id = trip."tripId"
+			INNER JOIN orders o ON o.order_id = ticket.order_id
+			INNER JOIN carriages c ON c.carriage_id = ticket.carriage_id
+			INNER JOIN carriage_type_list ctl ON ctl.carriage_type_id = c.carriage_type_id
+			WHERE trip."toStopOrder" > ticket.from_stop_order
+				AND trip."fromStopOrder" < ticket.to_stop_order
+				AND (
+					ticket.ticket_status = 'PAID'
+					OR (ticket.ticket_status = 'HELD' AND o.hold_expires_at > NOW())
+				)
+			GROUP BY ctl.carriage_type, trip."tripId"
+		)
+            
+		SELECT
+			trip."tripId",
+			trip."routeNumber",
+			trip."routeName",
+			trip."trainType",
+			trip."baseSegmentPrice",
+			trip."delayMinutes",
+			trip."fromStation",
+			trip."toStation",
+			trip."segmentDeparture",
+			trip."segmentArrival",
+			trip."fromStopOrder",
+			trip."toStopOrder",
+			route."carriageTypeId",
+			route."carriageType",
+			route."carriageTypePriceMultiplier",
+			route."totalSeats",
+			COALESCE(seat."bookedSeatsCount", 0)::int AS "bookedSeatsCount"
+		FROM matched_trips trip
+		INNER JOIN route_carriages route ON route."routeId" = trip."routeId"
+		LEFT JOIN count_occupied_seats seat
+			ON seat."tripId" = trip."tripId"
+			AND seat."carriageType" = route."carriageType"
+		ORDER BY trip."segmentDeparture" ASC
+	`);
+
+    return result.rows;
+}
+
+async function findScheduleByTripId( db: Database, tripId: string) {
+   return db.select({
+        stopId: stops.stopId,
+        stopOrder: stops.stopOrder,
+        stationId: stations.stationId,
+        stationName: stations.stationName,
+        city: stations.city,
+        arrivalOffsetMinutes: stops.arrivalOffsetMinutes,
+        departureOffsetMinutes: stops.departureOffsetMinutes,
+        tripDepartureTime: trips.departureTime
+   })
+   .from(trips)
+   .innerJoin(stops, eq(stops.routeId, trips.routeId))
+   .innerJoin(stations, eq(stations.stationId, stops.stopId))
+   .where(eq(trips.tripId, tripId))
+	.orderBy(asc(stops.stopOrder));
+}
+
+async function findSeatTemplatesByTripId(db: Database, tripId: string) {
+    return db.select({
+			carriageId: carriages.carriageId,
+			carriageNumber: carriages.carriageNumber,
+			carriageType: carriageTypeList.carriageType,
+			multiplier: carriageTypeList.carriageTypePriceMultiplier,
+			baseSegmentPrice: routes.baseSegmentPrice,
+			seatId: seatTemplatesList.seatId,
+			seatNumber: seatTemplatesList.seatNumber,
+			isSide: seatTemplatesList.isSide,
+			tierType: seatTemplatesList.tierType,
+		})
+		.from(trips)
+		.innerJoin(routes, eq(routes.routeId, trips.routeId))
+		.innerJoin(carriages, eq(carriages.routeId, trips.routeId))
+		.innerJoin(carriageTypeList, eq(carriageTypeList.carriageTypeId, carriages.carriageTypeId))
+		.innerJoin(
+			seatTemplatesList,
+			eq(seatTemplatesList.carriageTypeId, carriageTypeList.carriageTypeId),
+		)
+		.where(eq(trips.tripId, tripId))
+		.orderBy(asc(carriages.carriageNumber), asc(seatTemplatesList.seatNumber));
+}
+
+async function findActiveSegmentsByTripId(db: Database, tripId: string) {
+	return db
+		.select({
+			carriageId: ticketSegment.carriageId,
+			seatId: ticketSegment.seatId,
+			fromStopOrder: ticketSegment.fromStopOrder,
+			toStopOrder: ticketSegment.toStopOrder,
+		})
+		.from(ticketSegment)
+		.innerJoin(orders, eq(orders.orderId, ticketSegment.orderId))
+		.where(
+			and(
+				eq(ticketSegment.tripId, tripId),
+				or(
+					eq(ticketSegment.ticketStatus, 'PAID'),
+					and(eq(ticketSegment.ticketStatus, 'HELD'), gt(orders.holdExpiresAt, sql`NOW()`)),
+				),
+			),
+		);
+}
+
+async function findStopOrder(db: Database, tripId: string, stationId: string) {
+	const [row] = await db
+		.select({ stopOrder: stops.stopOrder })
+		.from(trips)
+		.innerJoin(stops, eq(stops.routeId, trips.routeId))
+		.where(and(eq(trips.tripId, tripId), eq(stops.stationId, stationId)))
+		.limit(1);
+
+	return row?.stopOrder ?? null;
+}
+
+export function createTripsRepository (db: Database) {
+    return {
+        findTripsByRoute: (query: SearchTripsQuery) => findTripsByRoute(db, query),
+        findScheduleByTripId: (tripId: string) => findScheduleByTripId(db, tripId),
+        findActiveSegmentsByTripId: (tripId: string) => findActiveSegmentsByTripId(db, tripId),
+        findSeatTemplatesByTripId: (tripId: string) => findSeatTemplatesByTripId(db, tripId),
+        findStopOrder: (tripId: string, stationId: string) => findStopOrder(db, tripId, stationId)
+    };
+}
+
+export type TripsRepository = ReturnType<typeof createTripsRepository>;
