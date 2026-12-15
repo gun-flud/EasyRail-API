@@ -1,4 +1,4 @@
-import { number, z } from 'zod';
+import { z } from 'zod';
 
 import { errorResponseSchema } from '../../../shared/schemas/error.schema.js';
 import { carriageType, tierType, trainType } from '../../../db/schema.js';
@@ -80,7 +80,7 @@ export const getTripAvailableSeatsSchema = {
 				carriageType: z.string(),
 				seatId: uuidSchema,
 				seatNumber: z.number().int(),
-				tierType: z.string(),
+				tierType: z.enum(tierType.enumValues),
 				isSide: z.boolean(),
 				isAvailable: z.boolean(),
 				price: z.number().int(),

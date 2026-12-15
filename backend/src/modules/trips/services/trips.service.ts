@@ -1,5 +1,6 @@
 import { BadRequestError, NotFoundError } from "../../../shared/errors/app-error.js";
 import type { TripsRepository } from "../repositories/trips.repository.js";
+import type { GetTripsQuery, GetTripAvailableSeatsQuery } from '../schemas/trips.schemas.js';
 
 export function doIntervalsOverlap (
     aFrom: number, 
@@ -24,7 +25,7 @@ function durationMinutes(segmentArrival: string, segmentDeparture: string): numb
 	return Math.round((new Date(segmentArrival).getTime() - new Date(segmentDeparture).getTime()) / 60_000);
 }
 
-async function searchTrips ( repo: TripsRepository, query: SearchTripsQuery) {
+async function getTrips ( repo: TripsRepository, query: GetTripsQuery) {
     if (query.fromStationId === query.toStationId) {
         throw new BadRequestError('Departure and arrival stations must differ');
     }
@@ -42,7 +43,7 @@ async function searchTrips ( repo: TripsRepository, query: SearchTripsQuery) {
     }));
 }
 
-    async function getSchedule(repo: TripsRepository, tripId: string) {
+async function getTripSchedule(repo: TripsRepository, tripId: string) {
 	const stopsList = await repo.findScheduleByTripId(tripId);
 	if (stopsList.length === 0) {
 		throw new NotFoundError('Trip not found');
@@ -53,55 +54,58 @@ async function searchTrips ( repo: TripsRepository, query: SearchTripsQuery) {
 	}));
 }
 
-async function getAvailableSeats(repo: TripsRepository, tripId: string, query: TripSeatsQuery) {
+async function getTripAvailableSeats(repo: TripsRepository, tripId: string, query: GetTripAvailableSeatsQuery) {
 	if (query.fromStationId === query.toStationId) {
 		throw new BadRequestError('Departure and arrival stations must differ');
 	}
 
-	const [fromOrder, toOrder] = await Promise.all([
-		repo.findStopOrder(tripId, query.fromStationId),
-		repo.findStopOrder(tripId, query.toStationId),
-	]);
+	const rows = await repo.findTripSeatsWithAvailability(
+		tripId,
+		query.fromStationId,
+		query.toStationId,
+	);
 
-	if (fromOrder === null || toOrder === null) {
-		throw new NotFoundError('Trip or stations on this route not found');
+	const firstRow = rows[0];
+	if (!firstRow) {
+		throw new NotFoundError('Trip not found');
 	}
-	if (fromOrder >= toOrder) {
+	if (firstRow.fromOrder === null || firstRow.toOrder === null) {
+		throw new NotFoundError('Stations on this route not found');
+	}
+	if (firstRow.fromOrder >= firstRow.toOrder) {
 		throw new BadRequestError('Invalid direction: departure stop must precede arrival stop');
 	}
 
-	const [templates, activeSegments] = await Promise.all([
-		repo.findSeatTemplatesByTripId(tripId),
-		repo.findActiveSegmentsByTripId(tripId),
-	]);
+	// Рейс існує, зупинки валідні, але вагонів до маршруту ще не прив'язано
+	if (!firstRow.seatId) {
+		return [];
+	}
 
-	return templates.map((seat) => {
-		const isOccupied = activeSegments.some(
-			(seg) =>
-				seg.carriageId === seat.carriageId &&
-				seg.seatId === seat.seatId &&
-				doIntervalsOverlap(fromOrder, toOrder, seg.fromStopOrder, seg.toStopOrder),
-		);
+    const fromStopOrder = firstRow.fromOrder;
+	const toStopOrder = firstRow.toOrder;
 
-		return {
-			carriageId: seat.carriageId,
-			carriageNumber: seat.carriageNumber,
-			carriageType: seat.carriageType,
-			seatId: seat.seatId,
-			seatNumber: seat.seatNumber,
-			tierType: seat.tierType,
-			isSide: seat.isSide,
-			isAvailable: !isOccupied,
-			price: calculatePrice(seat.baseSegmentPrice, seat.multiplier, fromOrder, toOrder),
-		};
-	});
+	return rows.map((row) => ({
+		carriageId: row.carriageId!,
+		carriageNumber: row.carriageNumber!,
+		carriageType: row.carriageType!,
+		seatId: row.seatId!,
+		seatNumber: row.seatNumber!,
+		tierType: row.tierType!,
+		isSide: row.isSide!,
+		isAvailable: Boolean(row.isAvailable),
+		price: calculatePrice(
+            row.baseSegmentPrice, 
+            row.multiplier!, 
+            fromStopOrder,
+            toStopOrder),
+	}));
 }
 
 export function createTripsService(repo: TripsRepository) {
 	return {
-		searchTrips: (query: SearchTripsQuery) => searchTrips(repo, query),
-		getSchedule: (tripId: string) => getSchedule(repo, tripId),
-		getAvailableSeats: (tripId: string, query: TripSeatsQuery) => getAvailableSeats(repo, tripId, query),
+		getTrips: (query: GetTripsQuery) => getTrips(repo, query),
+		getTripSchedule: (tripId: string) => getTripSchedule(repo, tripId),
+		getTripAvailableSeats: (tripId: string, query: GetTripAvailableSeatsQuery) => getTripAvailableSeats(repo, tripId, query),
 	};
 }
 

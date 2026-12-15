@@ -12,7 +12,7 @@ import {
 	ticketSegment,
 	trips,
 } from '../../../db/schema.js';
-import type { SearchTripsQuery } from '../schemas/trips.schemas.js';
+import type { GetTripsQuery } from '../schemas/trips.schemas.js';
 
 export interface MatchedTripRow extends Record<string, unknown> {
 	tripId: string;
@@ -36,7 +36,7 @@ export interface MatchedTripRow extends Record<string, unknown> {
 
 async function findTripsByRoute(
     db: Database, 
-    query: SearchTripsQuery
+    query: GetTripsQuery
 ): Promise<MatchedTripRow[]> {
     const dayStart = `${query.date}T00:00:00.000Z`;
 	const dayEnd = `${query.date}T23:59:59.999Z`;
@@ -140,6 +140,88 @@ async function findTripsByRoute(
     return result.rows;
 }
 
+export interface TripSeatRow extends Record<string, unknown> {
+	fromOrder: number | null;
+	toOrder: number | null;
+	baseSegmentPrice: number;
+	carriageId: string | null;
+	carriageNumber: number | null;
+	carriageType: typeof carriageTypeList.$inferSelect['carriageType'] | null;
+	multiplier: number | null;
+	seatId: string | null;
+	seatNumber: number | null;
+	tierType: typeof seatTemplatesList.$inferSelect['tierType'] | null;
+	isSide: boolean | null;
+	isAvailable: boolean | null;
+}
+
+async function findTripSeatsWithAvailability(
+	db: Database,
+	tripId: string,
+	fromStationId: string,
+	toStationId: string,
+): Promise<TripSeatRow[]> {
+	const result = await db.execute<TripSeatRow>(sql`
+		WITH trip_context AS MATERIALIZED (
+			SELECT
+				t.trip_id AS "tripId",
+				t.route_id AS "routeId",
+				r.base_segment_price AS "baseSegmentPrice",
+				s_from.stop_order AS "fromOrder",
+				s_to.stop_order AS "toOrder"
+			FROM trips t
+			INNER JOIN routes r ON r.route_id = t.route_id
+			LEFT JOIN stops s_from
+				ON s_from.route_id = r.route_id
+				AND s_from.station_id = ${fromStationId}
+			LEFT JOIN stops s_to
+				ON s_to.route_id = r.route_id
+				AND s_to.station_id = ${toStationId}
+			WHERE t.trip_id = ${tripId}
+		)
+		SELECT
+			tc."fromOrder",
+			tc."toOrder",
+			tc."baseSegmentPrice",
+			c.carriage_id AS "carriageId",
+			c.carriage_number AS "carriageNumber",
+			ctl.carriage_type AS "carriageType",
+			ctl.carriage_type_price_multiplier AS "multiplier",
+			stl.seat_id AS "seatId",
+			stl.seat_number AS "seatNumber",
+			stl.tier_type AS "tierType",
+			stl.is_side AS "isSide",
+			CASE
+				WHEN stl.seat_id IS NULL THEN NULL
+				ELSE NOT EXISTS (
+					SELECT 1
+					FROM ticket_segment ts
+					INNER JOIN orders o ON o.order_id = ts.order_id
+					WHERE ts.trip_id = tc."tripId"
+						AND ts.carriage_id = c.carriage_id
+						AND ts.seat_id = stl.seat_id
+						AND tc."toOrder" > ts.from_stop_order
+						AND tc."fromOrder" < ts.to_stop_order
+						AND (
+							ts.ticket_status = 'PAID'
+							OR (ts.ticket_status = 'HELD' AND o.hold_expires_at > NOW())
+						)
+				)
+			END AS "isAvailable"
+		FROM trip_context tc
+		LEFT JOIN carriages c
+			ON c.route_id = tc."routeId"
+			AND tc."fromOrder" IS NOT NULL
+			AND tc."toOrder" IS NOT NULL
+			AND tc."fromOrder" < tc."toOrder"
+		LEFT JOIN carriage_type_list ctl ON ctl.carriage_type_id = c.carriage_type_id
+		LEFT JOIN seat_templates_list stl ON stl.carriage_type_id = ctl.carriage_type_id
+		ORDER BY c.carriage_number ASC, stl.seat_number ASC
+	`);
+
+	return result.rows;
+}
+
 async function findScheduleByTripId( db: Database, tripId: string) {
    return db.select({
         stopId: stops.stopId,
@@ -216,11 +298,15 @@ async function findStopOrder(db: Database, tripId: string, stationId: string) {
 
 export function createTripsRepository (db: Database) {
     return {
-        findTripsByRoute: (query: SearchTripsQuery) => findTripsByRoute(db, query),
+        findTripsByRoute: (query: GetTripsQuery) => findTripsByRoute(db, query),
         findScheduleByTripId: (tripId: string) => findScheduleByTripId(db, tripId),
         findActiveSegmentsByTripId: (tripId: string) => findActiveSegmentsByTripId(db, tripId),
         findSeatTemplatesByTripId: (tripId: string) => findSeatTemplatesByTripId(db, tripId),
-        findStopOrder: (tripId: string, stationId: string) => findStopOrder(db, tripId, stationId)
+        findStopOrder: (tripId: string, stationId: string) => findStopOrder(db, tripId, stationId),
+        findTripSeatsWithAvailability: (
+            tripId: string, 
+            fromStationId: string, 
+            toStationId: string) => findTripSeatsWithAvailability(db, tripId, fromStationId, toStationId),
     };
 }
 
