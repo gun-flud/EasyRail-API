@@ -13,7 +13,7 @@ const stationPairSchema = z.object({
 const dateTimeSchema = z.union([z.string(), z.date()]);
 
 export const getTripsSchema = {
-	tags: ['Trips'],
+	tags: ['trips'],
 	summary: 'пошук рейсів на відрізку та даті',
 	querystring: stationPairSchema.extend({
 		date: z.string().date(),
@@ -46,7 +46,7 @@ export const getTripsSchema = {
 };
 
 export const getTripScheduleSchema = {
-	tags: ['Trips'],
+	tags: ['trips'],
 	summary: 'розклад зупинок рейсу',
 	params: z.object({ tripId: uuidSchema }),
     response: {
@@ -68,7 +68,7 @@ export const getTripScheduleSchema = {
 };
 
 export const getTripAvailableSeatsSchema = {
-	tags: ['Trips'],
+	tags: ['trips'],
 	summary: 'карта вільних місць у вагонах рейсу (Lazy Evaluation)',
 	params: z.object({ tripId: uuidSchema }),
 	querystring: stationPairSchema,
