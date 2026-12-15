@@ -6,6 +6,7 @@ import { getTableColumns, getTableName } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 
 import { env } from '../config/env.js';
+import { logger, type Logger } from '../config/logger.js';
 import { createDb, type Database } from './index.js';
 import { checkDbConnection, createPool } from './pool.js';
 import {
@@ -28,11 +29,18 @@ import {
 const BATCH_SIZE = 500;
 const SEED_ROOT = fileURLToPath(new URL('../../seed-data', import.meta.url));
 
-const TABLES: PgTable[] = [
+type DbExecutor = Pick<Database, 'insert'>;
+
+// seed-data/base
+const BASE_TABLES: PgTable[] = [
 	stations,
 	carriageTypeList,
-	users,
 	seatTemplatesList,
+];
+
+//seed-data/small або seed-data/large
+const PRESET_TABLES: PgTable[] = [
+	users,
 	routes,
 	routeDays,
 	stops,
@@ -45,7 +53,6 @@ const TABLES: PgTable[] = [
 	refunds,
 ];
 
-// Читає CSV-файл і записує в об'єкт для Drizzle
 function readTableFromCsv<T extends PgTable>(folder: string, table: T): Array<T['$inferInsert']> {
 	const filePath = resolve(folder, `${getTableName(table)}.csv`);
 	if (!existsSync(filePath)) return [];
@@ -77,26 +84,58 @@ function readTableFromCsv<T extends PgTable>(folder: string, table: T): Array<T[
 	});
 }
 
-export async function seedFromCsv(db: Database, preset: 'small' | 'large'): Promise<void> {
-	const folder = resolve(SEED_ROOT, preset);
+async function seedTable<T extends PgTable>(
+	executor: DbExecutor,
+	folder: string,
+	table: T,
+	log: Logger,
+): Promise<void> {
+	const rows = readTableFromCsv(folder, table);
+	const fileName = `${getTableName(table)}.csv`;
 
-	for (const table of TABLES) {
-		const rows = readTableFromCsv(folder, table);
-		for (let i = 0; i < rows.length; i += BATCH_SIZE) {
-			await db.insert(table).values(rows.slice(i, i + BATCH_SIZE)).onConflictDoNothing();
-		}
-		console.log(`${getTableName(table)}.csv: ${rows.length} rows`);
+	for (let i = 0; i < rows.length; i += BATCH_SIZE) {
+		const batch = rows.slice(i, i + BATCH_SIZE);
+		await executor.insert(table).values(batch).onConflictDoNothing();
 	}
+
+	log.info({ file: fileName, rows: rows.length }, 'Seeded table');
+}
+
+export async function seedFromCsv(
+	db: Database,
+	preset: 'small' | 'large',
+	log: Logger = logger,
+): Promise<void> {
+	const baseFolder = resolve(SEED_ROOT, 'base');
+	const presetFolder = resolve(SEED_ROOT, preset);
+
+	await db.transaction(async tx => {
+		for (const table of BASE_TABLES) {
+			await seedTable(tx, baseFolder, table, log);
+		}
+		for (const table of PRESET_TABLES) {
+			await seedTable(tx, presetFolder, table, log);
+		}
+	});
 }
 
 async function main(): Promise<void> {
-	const preset = process.argv[2] === 'small' ? 'small' : 'large';
+	const arg = process.argv[2];
+	if (arg !== undefined && arg !== 'small' && arg !== 'large') {
+		throw new Error(`Unknown preset "${arg}". Expected "small" or "large".`);
+	}
+
+	const preset = arg ?? 'large';
 	const pool = createPool(env.DATABASE_URL);
 
 	try {
 		await checkDbConnection(pool);
-		await seedFromCsv(createDb(pool), preset);
-		console.log(`Seed "${preset}" completed.`);
+		const start = performance.now();
+
+		await seedFromCsv(createDb(pool), preset, logger);
+
+		const durationSec = Number(((performance.now() - start) / 1000).toFixed(2));
+		logger.info({ preset, durationSec }, 'Seed completed');
 	} finally {
 		await pool.end();
 	}
@@ -104,7 +143,7 @@ async function main(): Promise<void> {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
 	main().catch(err => {
-		console.error('Seed failed:', err);
+		logger.error({ err }, 'Seed failed');
 		process.exit(1);
 	});
 }
