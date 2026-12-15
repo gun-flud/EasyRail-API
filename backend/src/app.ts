@@ -8,6 +8,7 @@ import { checkDbConnection } from './db/pool.js';
 import { errorHandler } from './shared/errors/errorHandler.js';
 import { logger } from './config/logger.js';
 import dbPlugin from './plugins/db.js';
+import swagger from './plugins/swagger.js';
 
 export interface BuildAppOptions {
 	logger?: Logger | boolean;
@@ -21,7 +22,7 @@ function resolveLoggerOptions(loggerOpt?: Logger | boolean) {
 		: { loggerInstance: loggerOpt ?? logger };
 }
 
-export function buildApp(options: BuildAppOptions = {}) {
+export async function buildApp(options: BuildAppOptions = {}) {
 	const app = Fastify(resolveLoggerOptions(options.logger)).withTypeProvider<ZodTypeProvider>();
 
 	app.setValidatorCompiler(validatorCompiler);
@@ -29,8 +30,10 @@ export function buildApp(options: BuildAppOptions = {}) {
 
 	app.setErrorHandler(errorHandler);
 
+	await app.register(swagger);
 
-	app.get('/health', () => {
+
+	app.get('/health', {schema: {tags: ['System']}} , () => {
 		return { status: 'ok' };
 	});
 
@@ -41,7 +44,7 @@ export function buildApp(options: BuildAppOptions = {}) {
 			connectionString: options.databaseUrl,
 		});
 
-		app.get('/health/ready', async (_request, reply) => {
+		app.get('/health/ready', {schema: {tags: ['System']}}, async (_request, reply) => {
 			try {
 				await checkDbConnection(app.pool);
 				return { status: 'ok', db: 'healthy' };
