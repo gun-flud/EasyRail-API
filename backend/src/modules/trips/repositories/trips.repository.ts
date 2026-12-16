@@ -1,4 +1,6 @@
 import { and, asc, eq, gt, or, sql } from 'drizzle-orm';
+import type { SQLWrapper } from 'drizzle-orm';
+
 
 import type { Database } from '../../../db/index.js';
 import {
@@ -13,6 +15,18 @@ import {
 	trips,
 } from '../../../db/schema.js';
 import type { GetTripsQuery } from '../schemas/trips.schemas.js';
+
+function withTripDelaySql(
+	departureTime: SQLWrapper,
+	delayMinutes: SQLWrapper,
+	offsetMinutes?: SQLWrapper,
+) {
+	const totalMinutes = offsetMinutes
+		? sql`${offsetMinutes} + ${delayMinutes}`
+		: sql`${delayMinutes}`;
+
+	return sql`${departureTime} + make_interval(mins => ${totalMinutes})`;
+}
 
 export interface MatchedTripRow extends Record<string, unknown> {
 	tripId: string;
@@ -34,15 +48,23 @@ export interface MatchedTripRow extends Record<string, unknown> {
 	bookedSeatsCount: number;
 }
 
-async function findTripsByRoute(
-    db: Database, 
-    query: GetTripsQuery
-): Promise<MatchedTripRow[]> {
-    const dayStart = `${query.date}T00:00:00.000Z`;
+async function findTripsByRoute(db: Database, query: GetTripsQuery): Promise<MatchedTripRow[]> {
+	const dayStart = `${query.date}T00:00:00.000Z`;
 	const dayEnd = `${query.date}T23:59:59.999Z`;
 
-    const result = await db.execute<MatchedTripRow>(
-    sql`WITH matched_trips AS MATERIALIZED (
+	const segmentDepartureSql = withTripDelaySql(
+		sql`t.departure_time`,
+		sql`t.delay_minutes`,
+		sql`from_st.departure_offset_minutes`,
+	);
+	const segmentArrivalSql = withTripDelaySql(
+		sql`t.departure_time`,
+		sql`t.delay_minutes`,
+		sql`to_st.arrival_offset_minutes`,
+	);
+
+	const result = await db.execute<MatchedTripRow>(
+		sql`WITH matched_trips AS MATERIALIZED (
 			SELECT
 				t.trip_id AS "tripId",
 				r.route_id AS "routeId",
@@ -55,8 +77,8 @@ async function findTripsByRoute(
 				to_s.station_name AS "toStation",
 				from_st.stop_order AS "fromStopOrder",
 				to_st.stop_order AS "toStopOrder",
-				(t.departure_time + make_interval(mins => from_st.departure_offset_minutes)) AS "segmentDeparture",
-				(t.departure_time + make_interval(mins => to_st.arrival_offset_minutes)) AS "segmentArrival"
+				(${segmentDepartureSql}) AS "segmentDeparture",
+				(${segmentArrivalSql}) AS "segmentArrival"
 			FROM routes r
 			INNER JOIN trips t ON t.route_id = r.route_id
 			INNER JOIN stops from_st ON from_st.route_id = r.route_id
@@ -68,10 +90,9 @@ async function findTripsByRoute(
 				AND from_s.station_id = ${query.fromStationId}
 				AND to_s.station_id = ${query.toStationId}
 				AND from_st.stop_order < to_st.stop_order
-				AND t.departure_time >= (${dayStart}::timestamptz - INTERVAL '2 days')
 				AND t.departure_time <= ${dayEnd}::timestamptz
-				AND (t.departure_time + make_interval(mins => from_st.departure_offset_minutes)) >= ${dayStart}::timestamptz
-				AND (t.departure_time + make_interval(mins => from_st.departure_offset_minutes)) <= ${dayEnd}::timestamptz
+				AND (${segmentDepartureSql}) >= ${dayStart}::timestamptz
+				AND (${segmentDepartureSql}) <= ${dayEnd}::timestamptz
 		),
 
 		route_carriages AS (
@@ -135,9 +156,10 @@ async function findTripsByRoute(
 			ON seat."tripId" = trip."tripId"
 			AND seat."carriageType" = route."carriageType"
 		ORDER BY trip."segmentDeparture" ASC
-	`);
+	`,
+	);
 
-    return result.rows;
+	return result.rows;
 }
 
 export interface TripSeatRow extends Record<string, unknown> {
@@ -146,11 +168,11 @@ export interface TripSeatRow extends Record<string, unknown> {
 	baseSegmentPrice: number;
 	carriageId: string | null;
 	carriageNumber: number | null;
-	carriageType: typeof carriageTypeList.$inferSelect['carriageType'] | null;
+	carriageType: (typeof carriageTypeList.$inferSelect)['carriageType'] | null;
 	multiplier: number | null;
 	seatId: string | null;
 	seatNumber: number | null;
-	tierType: typeof seatTemplatesList.$inferSelect['tierType'] | null;
+	tierType: (typeof seatTemplatesList.$inferSelect)['tierType'] | null;
 	isSide: boolean | null;
 	isAvailable: boolean | null;
 }
@@ -222,26 +244,28 @@ async function findTripSeatsWithAvailability(
 	return result.rows;
 }
 
-async function findScheduleByTripId( db: Database, tripId: string) {
-   return db.select({
-        stopId: stops.stopId,
-        stopOrder: stops.stopOrder,
-        stationId: stations.stationId,
-        stationName: stations.stationName,
-        city: stations.city,
-        arrivalOffsetMinutes: stops.arrivalOffsetMinutes,
-        departureOffsetMinutes: stops.departureOffsetMinutes,
-        tripDepartureTime: trips.departureTime
-   })
-   .from(trips)
-   .innerJoin(stops, eq(stops.routeId, trips.routeId))
-   .innerJoin(stations, eq(stations.stationId, stops.stopId))
-   .where(eq(trips.tripId, tripId))
-	.orderBy(asc(stops.stopOrder));
+async function findScheduleByTripId(db: Database, tripId: string) {
+	return db
+		.select({
+			stopId: stops.stopId,
+			stopOrder: stops.stopOrder,
+			stationId: stations.stationId,
+			stationName: stations.stationName,
+			city: stations.city,
+			arrivalOffsetMinutes: stops.arrivalOffsetMinutes,
+			departureOffsetMinutes: stops.departureOffsetMinutes,
+			tripDepartureTime: trips.departureTime,
+		})
+		.from(trips)
+		.innerJoin(stops, eq(stops.routeId, trips.routeId))
+		.innerJoin(stations, eq(stations.stationId, stops.stationId))
+		.where(eq(trips.tripId, tripId))
+		.orderBy(asc(stops.stopOrder));
 }
 
 async function findSeatTemplatesByTripId(db: Database, tripId: string) {
-    return db.select({
+	return db
+		.select({
 			carriageId: carriages.carriageId,
 			carriageNumber: carriages.carriageNumber,
 			carriageType: carriageTypeList.carriageType,
@@ -296,18 +320,16 @@ async function findStopOrder(db: Database, tripId: string, stationId: string) {
 	return row?.stopOrder ?? null;
 }
 
-export function createTripsRepository (db: Database) {
-    return {
-        findTripsByRoute: (query: GetTripsQuery) => findTripsByRoute(db, query),
-        findScheduleByTripId: (tripId: string) => findScheduleByTripId(db, tripId),
-        findActiveSegmentsByTripId: (tripId: string) => findActiveSegmentsByTripId(db, tripId),
-        findSeatTemplatesByTripId: (tripId: string) => findSeatTemplatesByTripId(db, tripId),
-        findStopOrder: (tripId: string, stationId: string) => findStopOrder(db, tripId, stationId),
-        findTripSeatsWithAvailability: (
-            tripId: string, 
-            fromStationId: string, 
-            toStationId: string) => findTripSeatsWithAvailability(db, tripId, fromStationId, toStationId),
-    };
+export function createTripsRepository(db: Database) {
+	return {
+		findTripsByRoute: (query: GetTripsQuery) => findTripsByRoute(db, query),
+		findScheduleByTripId: (tripId: string) => findScheduleByTripId(db, tripId),
+		findActiveSegmentsByTripId: (tripId: string) => findActiveSegmentsByTripId(db, tripId),
+		findSeatTemplatesByTripId: (tripId: string) => findSeatTemplatesByTripId(db, tripId),
+		findStopOrder: (tripId: string, stationId: string) => findStopOrder(db, tripId, stationId),
+		findTripSeatsWithAvailability: (tripId: string, fromStationId: string, toStationId: string) =>
+			findTripSeatsWithAvailability(db, tripId, fromStationId, toStationId),
+	};
 }
 
 export type TripsRepository = ReturnType<typeof createTripsRepository>;

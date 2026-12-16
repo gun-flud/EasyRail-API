@@ -33,16 +33,13 @@ export async function buildApp(options: BuildAppOptions = {}) {
 
 	await app.register(swagger);
 
-
-	await app.register(apiRoutes, { prefix: '/api' });
-
 	//окремий health файл
 	app.get('/health', {schema: {tags: ['System']}} , () => {
 		return { status: 'ok' };
 	});
 
 	if (options.pool || options.databaseUrl) {
-		void app.register(dbPlugin, {
+		await app.register(dbPlugin, {
 			pool: options.pool,
 			connectionString: options.databaseUrl,
 		});
@@ -56,6 +53,8 @@ export async function buildApp(options: BuildAppOptions = {}) {
 				return reply.status(503).send({ status: 'error', db: 'unhealthy' });
 			}
 		});
+
+		await app.register(apiRoutes, { prefix: '/api' });
 	}
 
 	return app;

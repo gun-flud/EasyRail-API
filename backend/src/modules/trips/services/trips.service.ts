@@ -76,28 +76,25 @@ async function getTripAvailableSeats(repo: TripsRepository, tripId: string, quer
 		throw new BadRequestError('Invalid direction: departure stop must precede arrival stop');
 	}
 
-	// Рейс існує, зупинки валідні, але вагонів до маршруту ще не прив'язано
-	if (!firstRow.seatId) {
-		return [];
-	}
-
     const fromStopOrder = firstRow.fromOrder;
 	const toStopOrder = firstRow.toOrder;
 
-	return rows.map((row) => ({
-		carriageId: row.carriageId!,
-		carriageNumber: row.carriageNumber!,
-		carriageType: row.carriageType!,
-		seatId: row.seatId!,
-		seatNumber: row.seatNumber!,
-		tierType: row.tierType!,
-		isSide: row.isSide!,
-		isAvailable: Boolean(row.isAvailable),
-		price: calculatePrice(
-            row.baseSegmentPrice, 
-            row.multiplier!, 
-            fromStopOrder,
-            toStopOrder),
+	return rows
+		.filter((row) => row.seatId !== null)
+		.map((row) => ({
+			carriageId: row.carriageId!,
+			carriageNumber: row.carriageNumber!,
+			carriageType: row.carriageType!,
+			seatId: row.seatId!,
+			seatNumber: row.seatNumber!,
+			tierType: row.tierType!,
+			isSide: row.isSide!,
+			isAvailable: Boolean(row.isAvailable),
+			price: calculatePrice(
+				row.baseSegmentPrice, 
+				row.multiplier!, 
+				fromStopOrder,
+				toStopOrder),
 	}));
 }
 
