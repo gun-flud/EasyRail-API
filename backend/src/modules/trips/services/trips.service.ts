@@ -17,8 +17,27 @@ export function calculatePrice(
     fromStopOrder: number,
     toStopOrder: number
 ) {
-    const segmentDuration = toStopOrder - fromStopOrder;
-    return Math.round((baseSegmentPrice * multiplier * segmentDuration) / 100);
+	if (!Number.isFinite(baseSegmentPrice) || baseSegmentPrice <= 0) {
+		throw new BadRequestError('Base segment price must be greater than zero');
+	}
+
+	if (!Number.isFinite(multiplier) || multiplier <= 0) {
+		throw new BadRequestError('Carriage price multiplier must be greater than zero');
+	}
+
+	const segmentDuration = toStopOrder - fromStopOrder;
+
+	if (!Number.isFinite(segmentDuration) || segmentDuration <= 0) {
+		throw new BadRequestError('Arrival stop order must be greater than departure stop order');
+	}
+
+	const price = Math.round((baseSegmentPrice * multiplier * segmentDuration) / 100);
+
+	if (price <= 0) {
+		throw new BadRequestError('Calculated ticket price must be greater than zero');
+	}
+	
+    return price;
 }
 
 function durationMinutes(segmentArrival: string, segmentDeparture: string): number {
