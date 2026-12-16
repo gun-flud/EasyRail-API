@@ -1,4 +1,6 @@
-import * as z from 'zod';
+import { z } from 'zod';
+
+import { errorResponseSchema } from '../../../shared/schemas/error.schema.js';
 
 export const createPassengerBodySchema = z.object({
 	passengerName: z.string().trim().min(1).max(50),
@@ -6,7 +8,7 @@ export const createPassengerBodySchema = z.object({
 });
 
 export const passengerParamsSchema = z.object({
-	passengerId: z.uuid(),
+	passengerId: z.uuidv7(),
 });
 
 export const listPassengersQuerySchema = z.object({
@@ -15,7 +17,7 @@ export const listPassengersQuerySchema = z.object({
 });
 
 export const passengerResponseSchema = z.object({
-	passengerId: z.uuid(),
+	passengerId: z.uuidv7(),
 	passengerName: z.string(),
 	passengerLastname: z.string(),
 });
@@ -25,23 +27,42 @@ export const passengersListResponseSchema = z.object({
 });
 
 export const listPassengersSchema = {
-	tags: ['Passengers'],
-	summary: 'List saved passengers',
+	tags: ['passengers'],
+	summary: 'Отримати список своїх попутників',
 	querystring: listPassengersQuerySchema,
-	response: { 200: passengersListResponseSchema },
+	response: {
+		200: passengersListResponseSchema,
+		400: errorResponseSchema,
+		401: errorResponseSchema,
+		403: errorResponseSchema,
+	},
 };
 
 export const createPassengerSchema = {
-	tags: ['Passengers'],
-	summary: 'Create saved passenger',
+	tags: ['passengers'],
+	summary: 'Додати попутника',
 	body: createPassengerBodySchema,
-	response: { 201: passengerResponseSchema },
+	response: {
+		201: passengerResponseSchema,
+		400: errorResponseSchema,
+		401: errorResponseSchema,
+		403: errorResponseSchema,
+	},
 };
 
 export const deletePassengerSchema = {
-	tags: ['Passengers'],
-	summary: 'Delete saved passenger',
+	tags: ['passengers'],
+	summary: 'Видалити свого попутника',
+	description: '404 — попутника не знайдено серед ваших. 409 — з ним пов’язано квиток.',
 	params: passengerParamsSchema,
+	response: {
+		204: z.null().describe('Попутника видалено. Відповідь без тіла.'),
+		400: errorResponseSchema,
+		401: errorResponseSchema,
+		403: errorResponseSchema,
+		404: errorResponseSchema,
+		409: errorResponseSchema,
+	},
 };
 
 export type CreatePassengerInput = z.infer<typeof createPassengerBodySchema>;

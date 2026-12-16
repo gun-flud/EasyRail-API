@@ -1,43 +1,14 @@
-import type {
-	ContextConfigDefault,
-	FastifyReply,
-	FastifyRequest,
-	FastifySchema,
-	RawReplyDefaultExpression,
-	RawRequestDefaultExpression,
-	RawServerDefault,
-	RouteGenericInterface,
-} from 'fastify';
-import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-
+import type { ZodReply, ZodRequest } from '../../../shared/types/fastify.js';
 import type {
 	createPassengerSchema,
 	deletePassengerSchema,
 	listPassengersSchema,
 } from '../schemas/passengers.schemas.js';
-import type { PassengersService } from '../services/passengers.service.js';
-
-type ZodRequest<TSchema extends FastifySchema> = FastifyRequest<
-	RouteGenericInterface,
-	RawServerDefault,
-	RawRequestDefaultExpression,
-	TSchema,
-	ZodTypeProvider
->;
-
-type ZodReply<TSchema extends FastifySchema> = FastifyReply<
-	RouteGenericInterface,
-	RawServerDefault,
-	RawRequestDefaultExpression,
-	RawReplyDefaultExpression,
-	ContextConfigDefault,
-	TSchema,
-	ZodTypeProvider
->;
+import type { PassengersService, PassengerUser } from '../services/passengers.service.js';
 
 export interface RequestWithUser {
 	id: string;
-	user?: { userId?: string } | null;
+	user?: PassengerUser | null;
 }
 
 export type ResolveUserId = (request: RequestWithUser) => string | undefined;
@@ -50,29 +21,35 @@ export function createPassengersController(
 	service: PassengersService,
 	resolveUserId: ResolveUserId = defaultResolveUserId,
 ) {
+	function getUser(request: RequestWithUser): PassengerUser {
+		return { userId: resolveUserId(request), role: request.user?.role };
+	}
+
 	return {
 		async list(
 			request: ZodRequest<typeof listPassengersSchema>,
 			reply: ZodReply<typeof listPassengersSchema>,
 		) {
-			const result = await service.list(resolveUserId(request), request.query);
-			return reply.status(200).send(result);
+			const result = await service.list(getUser(request), request.query);
+			return reply.code(200).send(result);
 		},
 
 		async create(
 			request: ZodRequest<typeof createPassengerSchema>,
 			reply: ZodReply<typeof createPassengerSchema>,
 		) {
-			const created = await service.create(resolveUserId(request), request.body);
-			return reply.status(201).send(created);
+			const created = await service.create(getUser(request), request.body);
+			return reply.code(201).send(created);
 		},
 
 		async remove(
 			request: ZodRequest<typeof deletePassengerSchema>,
 			reply: ZodReply<typeof deletePassengerSchema>,
 		) {
-			await service.remove(resolveUserId(request), request.params.passengerId);
-			return reply.status(204).send();
+			await service.remove(getUser(request), request.params.passengerId);
+			return reply.code(204).send(null);
 		},
 	};
 }
+
+export type PassengersController = ReturnType<typeof createPassengersController>;

@@ -1,6 +1,7 @@
 import { isPostgresError } from '../../../db/errors.js';
 import {
 	ConflictError,
+	ForbiddenError,
 	NotFoundError,
 	UnauthorizedError,
 } from '../../../shared/errors/app-error.js';
@@ -8,14 +9,23 @@ import type { PassengersRepository } from '../repositories/passengers.repository
 import type {
 	CreatePassengerInput,
 	ListPassengersQuery,
-	PassengerDto,
 } from '../schemas/passengers.schemas.js';
 
-function assertUserId(userId?: string): string {
-	if (!userId) {
+export interface PassengerUser {
+	userId?: string;
+	role?: string;
+}
+
+function requirePassenger(user: PassengerUser | undefined): string {
+	if (!user?.userId) {
 		throw new UnauthorizedError();
 	}
-	return userId;
+
+	if (user.role !== 'PASSENGER') {
+		throw new ForbiddenError('Passenger role required');
+	}
+
+	return user.userId;
 }
 
 function getPgErrorCode(error: unknown): string | undefined {
@@ -35,28 +45,29 @@ function getPgErrorCode(error: unknown): string | undefined {
 
 export function createPassengersService(repository: PassengersRepository) {
 	return {
-		async list(
-			userId: string | undefined,
-			query: ListPassengersQuery,
-		): Promise<{ items: PassengerDto[] }> {
-			const ownerId = assertUserId(userId);
-			const items = await repository.findByUserId(ownerId, query.limit, query.offset);
+		async list(user: PassengerUser | undefined, query: ListPassengersQuery) {
+			const userId = requirePassenger(user);
+			const items = await repository.findByUserId(userId, query.limit, query.offset);
 			return { items };
 		},
 
-		async create(userId: string | undefined, input: CreatePassengerInput): Promise<PassengerDto> {
-			return repository.create(assertUserId(userId), input);
+		async create(user: PassengerUser | undefined, input: CreatePassengerInput) {
+			const userId = requirePassenger(user);
+			return repository.create(userId, input);
 		},
 
-		async remove(userId: string | undefined, passengerId: string): Promise<void> {
-			const ownerId = assertUserId(userId);
+		async remove(user: PassengerUser | undefined, passengerId: string) {
+			const userId = requirePassenger(user);
+
 			try {
-				const deleted = await repository.deleteByIdAndUser(passengerId, ownerId);
+				const deleted = await repository.deleteByIdAndUser(passengerId, userId);
 				if (!deleted) {
 					throw new NotFoundError('Passenger not found');
 				}
 			} catch (error) {
-				if (getPgErrorCode(error) === '23503') {
+				const code = getPgErrorCode(error);
+				// PostgreSQL 18 повертає 23001 для ON DELETE RESTRICT.
+				if (code === '23001' || code === '23503') {
 					throw new ConflictError('Passenger is linked to existing tickets');
 				}
 				throw error;
