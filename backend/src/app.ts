@@ -9,6 +9,7 @@ import { errorHandler } from './shared/errors/errorHandler.js';
 import { logger } from './config/logger.js';
 import dbPlugin from './plugins/db.js';
 import swagger from './plugins/swagger.js';
+import apiRoutes from './modules/index.js';
 
 export interface BuildAppOptions {
 	logger?: Logger | boolean;
@@ -32,18 +33,17 @@ export async function buildApp(options: BuildAppOptions = {}) {
 
 	await app.register(swagger);
 
-
+	//окремий health файл
 	app.get('/health', {schema: {tags: ['System']}} , () => {
 		return { status: 'ok' };
 	});
 
-
 	if (options.pool || options.databaseUrl) {
-		void app.register(dbPlugin, {
+		await app.register(dbPlugin, {
 			pool: options.pool,
 			connectionString: options.databaseUrl,
 		});
-
+		
 		app.get('/health/ready', {schema: {tags: ['System']}}, async (_request, reply) => {
 			try {
 				await checkDbConnection(app.pool);
@@ -53,6 +53,8 @@ export async function buildApp(options: BuildAppOptions = {}) {
 				return reply.status(503).send({ status: 'error', db: 'unhealthy' });
 			}
 		});
+
+		await app.register(apiRoutes, { prefix: '/api' });
 	}
 
 	return app;
