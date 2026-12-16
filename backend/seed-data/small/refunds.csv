@@ -1,0 +1,2 @@
+refund_id,ticket_id,amount,reason,refund_status,created_at
+c0635f1f-c77d-78a5-89ec-a79e48750ca1,ebb583d5-b060-7bb0-8830-9deeeab699f3,1044,Повернення пасажиром (> 24 год до відправлення),COMPLETED,2026-12-20T07:30:00.000Z

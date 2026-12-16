@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { buildApp } from './app.js';
 import { env } from './config/env.js';
 
-const app = buildApp({
+const app = await buildApp({
 	databaseUrl: env.DATABASE_URL
 });
 
@@ -24,8 +24,8 @@ process.on('SIGINT', () => void shutdown('SIGINT'));
 async function start() {
 	try {
 		await app.listen({
-			port: env.PORT,
-			host: '0.0.0.0',
+			port: env.BACKEND_PORT,
+			host: env.BACKEND_HOST,
 		});
 	} catch (err) {
 		app.log.error(err);

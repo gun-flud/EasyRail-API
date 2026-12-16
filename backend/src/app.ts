@@ -4,10 +4,12 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 
 import type { Logger } from './config/logger.js';
-import { checkDbConnection } from './db/pool.js';
+import { healthRoutes } from './health/health.routes.js';
 import { errorHandler } from './shared/errors/errorHandler.js';
 import { logger } from './config/logger.js';
 import dbPlugin from './plugins/db.js';
+import swagger from './plugins/swagger.js';
+import apiRoutes from './modules/index.js';
 
 export interface BuildAppOptions {
 	logger?: Logger | boolean;
@@ -21,7 +23,7 @@ function resolveLoggerOptions(loggerOpt?: Logger | boolean) {
 		: { loggerInstance: loggerOpt ?? logger };
 }
 
-export function buildApp(options: BuildAppOptions = {}) {
+export async function buildApp(options: BuildAppOptions = {}) {
 	const app = Fastify(resolveLoggerOptions(options.logger)).withTypeProvider<ZodTypeProvider>();
 
 	app.setValidatorCompiler(validatorCompiler);
@@ -29,28 +31,18 @@ export function buildApp(options: BuildAppOptions = {}) {
 
 	app.setErrorHandler(errorHandler);
 
-
-	app.get('/health', () => {
-		return { status: 'ok' };
-	});
-
+	await app.register(swagger);
 
 	if (options.pool || options.databaseUrl) {
-		void app.register(dbPlugin, {
+		await app.register(dbPlugin, {
 			pool: options.pool,
 			connectionString: options.databaseUrl,
 		});
 
-		app.get('/health/ready', async (_request, reply) => {
-			try {
-				await checkDbConnection(app.pool);
-				return { status: 'ok', db: 'healthy' };
-			} catch (err) {
-				app.log.error(err, 'Database readiness check failed');
-				return reply.status(503).send({ status: 'error', db: 'unhealthy' });
-			}
-		});
+		await app.register(apiRoutes, { prefix: '/api' });
 	}
+
+	await app.register(healthRoutes, { prefix: '/health' });
 
 	return app;
 }
