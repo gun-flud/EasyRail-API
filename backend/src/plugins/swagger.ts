@@ -16,6 +16,7 @@ async function swaggerPlugin(app: FastifyInstance) {
 			tags: [
 				{ name: 'System', description: 'Health checks' },
 				{ name: 'code', description: 'Code related end-points' },
+				{ name: 'trips', description: 'Core search logic'}
 			],
 			externalDocs: {
 				url: 'https://swagger.io',
