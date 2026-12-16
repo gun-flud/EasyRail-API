@@ -5,6 +5,12 @@ import { stations } from '../../../db/schema.js';
 import { ConflictError } from '../../../shared/errors/app-error.js';
 import type { CreateStationInput, StationDto } from '../schemas/stations.schema.js';
 
+export interface FindStationsParams {
+	query?: string;
+	limit?: number;
+	offset?: number;
+}
+
 function isUniqueViolation(error: unknown): boolean {
 	if (isPostgresError(error) && error.code === '23505') {
 		return true;
@@ -24,9 +30,11 @@ function escapeLikePattern(value: string): string {
 
 export function createStationsRepository(db: Database) {
 	return {
-		async findMany(searchQuery?: string): Promise<StationDto[]> {
-			const trimmed = searchQuery?.trim();
+		async findMany(params: FindStationsParams = {}): Promise<StationDto[]> {
+			const trimmed = params.query?.trim();
 			const pattern = trimmed ? `%${escapeLikePattern(trimmed)}%` : undefined;
+			const limit = params.limit ?? 20;
+			const offset = params.offset ?? 0;
 
 			return db
 				.select({
@@ -40,7 +48,9 @@ export function createStationsRepository(db: Database) {
 						? or(ilike(stations.stationName, pattern), ilike(stations.city, pattern))
 						: undefined,
 				)
-				.orderBy(asc(stations.stationName), asc(stations.city));
+				.orderBy(asc(stations.stationName), asc(stations.city), asc(stations.stationId))
+				.limit(limit)
+				.offset(offset);
 		},
 
 		async create(input: CreateStationInput): Promise<StationDto> {

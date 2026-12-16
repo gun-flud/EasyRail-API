@@ -36,7 +36,7 @@ export function createStationsController(service: StationsService) {
 			request: ZodRequest<typeof searchStationsSchema>,
 			reply: ZodReply<typeof searchStationsSchema>,
 		) {
-			const items = await service.search(request.query.q);
+			const items = await service.search(request.query);
 			return reply.status(200).send(items);
 		},
 

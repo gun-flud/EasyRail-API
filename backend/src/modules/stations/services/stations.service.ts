@@ -1,11 +1,21 @@
 import type { StationsRepository } from '../repositories/stations.repository.js';
 import type { CreateStationInput, StationDto } from '../schemas/stations.schema.js';
 
+export interface SearchStationsParams {
+	q?: string;
+	limit?: number;
+	offset?: number;
+}
+
 export function createStationsService(repository: StationsRepository) {
 	return {
-		async search(query?: string): Promise<StationDto[]> {
-			const normalized = query?.trim() || undefined;
-			return repository.findMany(normalized);
+		async search(params: SearchStationsParams = {}): Promise<StationDto[]> {
+			const normalized = params.q?.trim() || undefined;
+			return repository.findMany({
+				query: normalized,
+				limit: params.limit ?? 20,
+				offset: params.offset ?? 0,
+			});
 		},
 
 		async create(input: CreateStationInput): Promise<StationDto> {

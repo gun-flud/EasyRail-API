@@ -20,25 +20,33 @@ describe('stations.service & role guard', () => {
 	const service = createStationsService(mockRepository);
 
 	beforeEach(() => {
-		vi.clearAllMocks();
+		vi.resetAllMocks();
 	});
 
-	it('returns all stations when search query is empty or whitespace', async () => {
+	it('returns bounded stations list when search query is empty or whitespace', async () => {
 		const stations = [{ stationId: STATION_ID, stationName: 'Київ-Пасажирський', city: 'Київ' }];
 		vi.mocked(mockRepository.findMany).mockResolvedValueOnce(stations);
 
-		const result = await service.search('   ');
+		const result = await service.search({ q: '   ', limit: 20, offset: 0 });
 
-		expect(mockRepository.findMany).toHaveBeenCalledWith(undefined);
+		expect(mockRepository.findMany).toHaveBeenCalledWith({
+			query: undefined,
+			limit: 20,
+			offset: 0,
+		});
 		expect(result).toEqual(stations);
 	});
 
-	it('passes trimmed search query to repository', async () => {
+	it('passes trimmed search query and pagination to repository', async () => {
 		vi.mocked(mockRepository.findMany).mockResolvedValueOnce([]);
 
-		await service.search('  Львів  ');
+		await service.search({ q: '  Львів  ', limit: 10, offset: 5 });
 
-		expect(mockRepository.findMany).toHaveBeenCalledWith('Львів');
+		expect(mockRepository.findMany).toHaveBeenCalledWith({
+			query: 'Львів',
+			limit: 10,
+			offset: 5,
+		});
 	});
 
 	it('trims fields when creating a station', async () => {

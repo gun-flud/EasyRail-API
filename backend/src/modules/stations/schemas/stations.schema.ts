@@ -8,11 +8,13 @@ export const stationResponseSchema = z.object({
 
 export const searchStationsQuerySchema = z.object({
 	q: z.string().trim().max(100).optional(),
+	limit: z.coerce.number().int().min(1).max(100).default(20),
+	offset: z.coerce.number().int().min(0).default(0),
 });
 
 export const createStationBodySchema = z.object({
-	stationName: z.string().trim().min(2).max(120),
-	city: z.string().trim().min(2).max(100),
+	stationName: z.string().trim().min(2).max(100),
+	city: z.string().trim().min(2).max(50),
 });
 
 export const searchStationsSchema = {
