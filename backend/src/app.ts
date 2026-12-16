@@ -4,7 +4,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 
 import type { Logger } from './config/logger.js';
-import { healthRoutes, readinessRoutes } from './health/health.routes.js';
+import { healthRoutes } from './health/health.routes.js';
 import { errorHandler } from './shared/errors/errorHandler.js';
 import { logger } from './config/logger.js';
 import dbPlugin from './plugins/db.js';
@@ -33,17 +33,16 @@ export async function buildApp(options: BuildAppOptions = {}) {
 
 	await app.register(swagger);
 
-	await app.register(healthRoutes, { prefix: '/health' });
-
 	if (options.pool || options.databaseUrl) {
 		await app.register(dbPlugin, {
 			pool: options.pool,
 			connectionString: options.databaseUrl,
 		});
 
-		await app.register(readinessRoutes, { prefix: '/health' });
 		await app.register(apiRoutes, { prefix: '/api' });
 	}
+
+	await app.register(healthRoutes, { prefix: '/health' });
 
 	return app;
 }
