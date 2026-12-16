@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { Pool } from 'pg';
 
 import { buildApp } from '../../../app.js';
 import { setupTestDb, truncateAllTables } from '../../../../test/helpers/db.js';
