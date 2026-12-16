@@ -1,7 +1,7 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const stationResponseSchema = z.object({
-	stationId: z.string().uuid(),
+	stationId: z.uuid(),
 	stationName: z.string(),
 	city: z.string(),
 });
@@ -11,9 +11,23 @@ export const searchStationsQuerySchema = z.object({
 });
 
 export const createStationBodySchema = z.object({
-	stationName: z.string().trim().min(2, 'Назва станції має містити мінімум 2 символи').max(120),
-	city: z.string().trim().min(2, 'Назва міста має містити мінімум 2 символи').max(100),
+	stationName: z.string().trim().min(2).max(120),
+	city: z.string().trim().min(2).max(100),
 });
+
+export const searchStationsSchema = {
+	tags: ['Stations'],
+	summary: 'Search railway stations by name or city',
+	querystring: searchStationsQuerySchema,
+	response: { 200: z.array(stationResponseSchema) },
+};
+
+export const createStationSchema = {
+	tags: ['Stations'],
+	summary: 'Create a new station (ADMIN only)',
+	body: createStationBodySchema,
+	response: { 201: stationResponseSchema },
+};
 
 export type StationDto = z.infer<typeof stationResponseSchema>;
 export type SearchStationsQuery = z.infer<typeof searchStationsQuerySchema>;

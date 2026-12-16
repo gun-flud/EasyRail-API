@@ -1,41 +1,53 @@
-import type { FastifyReply, FastifyRequest } from 'fastify';
-
-import { DuplicateStationError } from '../repositories/stations.repository.js';
-import type { CreateStationInput, SearchStationsQuery } from '../schemas/stations.schema.js';
+import type {
+	ContextConfigDefault,
+	FastifyReply,
+	FastifyRequest,
+	FastifySchema,
+	RawReplyDefaultExpression,
+	RawRequestDefaultExpression,
+	RawServerDefault,
+	RouteGenericInterface,
+} from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import type { createStationSchema, searchStationsSchema } from '../schemas/stations.schema.js';
 import type { StationsService } from '../services/stations.service.js';
 
-export class StationsController {
-	constructor(private readonly stationsService: StationsService) {}
+type ZodRequest<TSchema extends FastifySchema> = FastifyRequest<
+	RouteGenericInterface,
+	RawServerDefault,
+	RawRequestDefaultExpression,
+	TSchema,
+	ZodTypeProvider
+>;
 
-	getStations = async (
-		req: FastifyRequest<{ Querystring: SearchStationsQuery }>,
-		reply: FastifyReply,
-	) => {
-		const items = await this.stationsService.searchStations(req.query.q);
-		return reply.code(200).send(items);
-	};
+type ZodReply<TSchema extends FastifySchema> = FastifyReply<
+	RouteGenericInterface,
+	RawServerDefault,
+	RawRequestDefaultExpression,
+	RawReplyDefaultExpression,
+	ContextConfigDefault,
+	TSchema,
+	ZodTypeProvider
+>;
 
-	createStation = async (
-		req: FastifyRequest<{ Body: CreateStationInput }>,
-		reply: FastifyReply,
-	) => {
-		try {
-			const created = await this.stationsService.createStation(req.body);
-			req.log.info({ stationId: created.stationId }, 'Station created');
-			return reply.code(201).send(created);
-		} catch (error) {
-			if (error instanceof DuplicateStationError) {
-				req.log.warn(
-					{ stationName: req.body.stationName, city: req.body.city },
-					'Duplicate station creation attempt',
-				);
-				return reply.code(409).send({
-					statusCode: 409,
-					error: 'Conflict',
-					message: error.message,
-				});
-			}
-			throw error;
-		}
+export function createStationsController(service: StationsService) {
+	return {
+		async search(
+			request: ZodRequest<typeof searchStationsSchema>,
+			reply: ZodReply<typeof searchStationsSchema>,
+		) {
+			const items = await service.search(request.query.q);
+			return reply.status(200).send(items);
+		},
+
+		async create(
+			request: ZodRequest<typeof createStationSchema>,
+			reply: ZodReply<typeof createStationSchema>,
+		) {
+			const created = await service.create(request.body);
+			return reply.status(201).send(created);
+		},
 	};
 }
+
+export type StationsController = ReturnType<typeof createStationsController>;

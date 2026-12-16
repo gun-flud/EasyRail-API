@@ -1,18 +1,20 @@
 import type { StationsRepository } from '../repositories/stations.repository.js';
 import type { CreateStationInput, StationDto } from '../schemas/stations.schema.js';
 
-export class StationsService {
-	constructor(private readonly stationsRepository: StationsRepository) {}
+export function createStationsService(repository: StationsRepository) {
+	return {
+		async search(query?: string): Promise<StationDto[]> {
+			const normalized = query?.trim() || undefined;
+			return repository.findMany(normalized);
+		},
 
-	async searchStations(query?: string): Promise<StationDto[]> {
-		const normalizedQuery = query?.trim() || undefined;
-		return this.stationsRepository.findMany(normalizedQuery);
-	}
-
-	async createStation(input: CreateStationInput): Promise<StationDto> {
-		return this.stationsRepository.create({
-			stationName: input.stationName.trim(),
-			city: input.city.trim(),
-		});
-	}
+		async create(input: CreateStationInput): Promise<StationDto> {
+			return repository.create({
+				stationName: input.stationName.trim(),
+				city: input.city.trim(),
+			});
+		},
+	};
 }
+
+export type StationsService = ReturnType<typeof createStationsService>;
