@@ -14,8 +14,10 @@ export async function refundsRoutes(app: FastifyInstance, opts: RefundsRoutesOpt
 	const preHandler = opts.preHandler ? [opts.preHandler] : undefined;
 
 	server.post(
-		'/api/tickets/:ticketId/refund',
+		'/tickets/:ticketId/refund',
 		{ preHandler, schema: refundTicketSchema },
 		opts.controller.refund,
 	);
 }
+
+export default refundsRoutes;
