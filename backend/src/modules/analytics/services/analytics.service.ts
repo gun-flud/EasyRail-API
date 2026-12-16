@@ -8,8 +8,11 @@ import type {
 	OccupancyItemDto,
 	OccupancyQueryInput,
 	PopularRouteItemDto,
+	PriceDeviationItemDto,
 	RefundReportItemDto,
 	ReportQueryInput,
+	TicketsSummaryItemDto,
+	TicketsSummaryQueryInput,
 } from '../schemas/analytics.schemas.js';
 
 export interface AuthUserContext {
@@ -101,6 +104,33 @@ export function createAnalyticsService(repository: AnalyticsRepository) {
 			assertAdmin(user);
 			const { fromIso, toIso } = parseDateRange(query.fromDate, query.toDate);
 			const items = await repository.findPopularRoutes({
+				fromIso,
+				toIso,
+				limit: query.limit,
+				offset: query.offset,
+			});
+
+			return { items };
+		},
+
+		async getTicketsSummaryReport(
+			user: AuthUserContext | null | undefined,
+			query: TicketsSummaryQueryInput,
+		): Promise<{ items: TicketsSummaryItemDto[] }> {
+			assertAdmin(user);
+			const { fromIso, toIso } = parseDateRange(query.fromDate, query.toDate);
+			const items = await repository.findTicketsSummary({ fromIso, toIso });
+
+			return { items };
+		},
+
+		async getPriceDeviationsReport(
+			user: AuthUserContext | null | undefined,
+			query: ReportQueryInput,
+		): Promise<{ items: PriceDeviationItemDto[] }> {
+			assertAdmin(user);
+			const { fromIso, toIso } = parseDateRange(query.fromDate, query.toDate);
+			const items = await repository.findPriceDeviations({
 				fromIso,
 				toIso,
 				limit: query.limit,

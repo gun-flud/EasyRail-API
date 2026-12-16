@@ -13,7 +13,9 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type {
 	occupancyReportSchema,
 	popularRoutesReportSchema,
+	priceDeviationsReportSchema,
 	refundsReportSchema,
+	ticketsSummaryReportSchema,
 } from '../schemas/analytics.schemas.js';
 import type { AnalyticsService, AuthUserContext } from '../services/analytics.service.js';
 
@@ -72,6 +74,25 @@ export function createAnalyticsController(
 			reply: ZodReply<typeof popularRoutesReportSchema>,
 		) {
 			const result = await service.getPopularRoutesReport(resolveUser(request), request.query);
+			return reply.status(200).send(result);
+		},
+
+		async getTicketsSummary(
+			request: ZodRequest<typeof ticketsSummaryReportSchema>,
+			reply: ZodReply<typeof ticketsSummaryReportSchema>,
+		) {
+			const result = await service.getTicketsSummaryReport(resolveUser(request), request.query);
+			return reply.status(200).send(result);
+		},
+
+		async getPriceDeviations(
+			request: ZodRequest<typeof priceDeviationsReportSchema>,
+			reply: ZodReply<typeof priceDeviationsReportSchema>,
+		) {
+			const result = await service.getPriceDeviationsReport(
+				resolveUser(request),
+				request.query,
+			);
 			return reply.status(200).send(result);
 		},
 	};

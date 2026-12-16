@@ -5,7 +5,9 @@ import type { AnalyticsController } from '../controllers/analytics.controller.js
 import {
 	occupancyReportSchema,
 	popularRoutesReportSchema,
+	priceDeviationsReportSchema,
 	refundsReportSchema,
+	ticketsSummaryReportSchema,
 } from '../schemas/analytics.schemas.js';
 
 export interface AnalyticsRoutesOptions {
@@ -33,5 +35,17 @@ export async function analyticsRoutes(app: FastifyInstance, opts: AnalyticsRoute
 		'/api/admin/reports/popular-routes',
 		{ preHandler, schema: popularRoutesReportSchema },
 		opts.controller.getPopularRoutes,
+	);
+
+	server.get(
+		'/api/admin/reports/tickets-summary',
+		{ preHandler, schema: ticketsSummaryReportSchema },
+		opts.controller.getTicketsSummary,
+	);
+
+	server.get(
+		'/api/admin/reports/price-deviations',
+		{ preHandler, schema: priceDeviationsReportSchema },
+		opts.controller.getPriceDeviations,
 	);
 }

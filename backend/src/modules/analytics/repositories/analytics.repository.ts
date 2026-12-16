@@ -13,6 +13,11 @@ export interface OccupancyFilter extends DateRangeFilter {
 	minTickets: number;
 }
 
+export interface TicketsSummaryFilter {
+	fromIso: string;
+	toIso: string;
+}
+
 export interface OccupancyRawRow extends Record<string, unknown> {
 	tripId: string;
 	routeNumber: string;
@@ -39,6 +44,28 @@ export interface PopularRouteRawRow extends Record<string, unknown> {
 	paidTickets: number;
 	revenueKopecks: number;
 	popularityRank: number;
+}
+
+export interface TicketsSummaryRawRow extends Record<string, unknown> {
+	ticketStatus: 'HELD' | 'PAID' | 'RETURNED' | 'EXPIRED';
+	count: number;
+	totalKopecks: number;
+	avgKopecks: number;
+	minKopecks: number;
+	maxKopecks: number;
+}
+
+export interface PriceDeviationRawRow extends Record<string, unknown> {
+	ticketId: string;
+	routeNumber: string;
+	routeName: string;
+	passengerLastname: string;
+	passengerName: string;
+	fromStationName: string;
+	toStationName: string;
+	ticketPriceKopecks: number;
+	routeAvgPriceKopecks: number;
+	diffFromRouteAvgKopecks: number;
 }
 
 export function createAnalyticsRepository(db: Database) {
@@ -145,6 +172,70 @@ export function createAnalyticsRepository(db: Database) {
 					DENSE_RANK() OVER (ORDER BY paid_tickets DESC, revenue_kopecks DESC)::int AS "popularityRank"
 				FROM route_popularity
 				ORDER BY "popularityRank" ASC, route_number ASC
+				LIMIT ${filter.limit}
+				OFFSET ${filter.offset}
+			`);
+
+			return result.rows;
+		},
+		async findTicketsSummary(filter: TicketsSummaryFilter): Promise<TicketsSummaryRawRow[]> {
+			const result = await db.execute<TicketsSummaryRawRow>(sql`
+				SELECT
+					ts.ticket_status AS "ticketStatus",
+					COUNT(ts.ticket_id)::int AS "count",
+					COALESCE(SUM(ts.price), 0)::int AS "totalKopecks",
+					COALESCE(ROUND(AVG(ts.price)), 0)::int AS "avgKopecks",
+					COALESCE(MIN(ts.price), 0)::int AS "minKopecks",
+					COALESCE(MAX(ts.price), 0)::int AS "maxKopecks"
+				FROM ticket_segment ts
+				INNER JOIN trips t ON t.trip_id = ts.trip_id
+				WHERE t.departure_time >= ${filter.fromIso}::timestamptz
+					AND t.departure_time <= ${filter.toIso}::timestamptz
+				GROUP BY ts.ticket_status
+				ORDER BY "totalKopecks" DESC, ts.ticket_status ASC
+			`);
+
+			return result.rows;
+		},
+
+		async findPriceDeviations(filter: DateRangeFilter): Promise<PriceDeviationRawRow[]> {
+			const result = await db.execute<PriceDeviationRawRow>(sql`
+				SELECT
+					ts.ticket_id AS "ticketId",
+					r.route_number AS "routeNumber",
+					r.route_name AS "routeName",
+					snap.passenger_lastname AS "passengerLastname",
+					snap.passenger_name AS "passengerName",
+					snap.from_station_name AS "fromStationName",
+					snap.to_station_name AS "toStationName",
+					ts.price::int AS "ticketPriceKopecks",
+					COALESCE(
+						ROUND((
+							SELECT AVG(ts_sub.price)
+							FROM ticket_segment ts_sub
+							INNER JOIN trips t_sub ON t_sub.trip_id = ts_sub.trip_id
+							WHERE t_sub.route_id = r.route_id
+						)),
+						0
+					)::int AS "routeAvgPriceKopecks",
+					(
+						ts.price - COALESCE(
+							ROUND((
+								SELECT AVG(ts_sub.price)
+								FROM ticket_segment ts_sub
+								INNER JOIN trips t_sub ON t_sub.trip_id = ts_sub.trip_id
+								WHERE t_sub.route_id = r.route_id
+							)),
+							0
+						)
+					)::int AS "diffFromRouteAvgKopecks"
+				FROM ticket_segment ts
+				INNER JOIN trips t ON t.trip_id = ts.trip_id
+				INNER JOIN routes r ON r.route_id = t.route_id
+				INNER JOIN ticket_snapshot snap ON snap.ticket_id = ts.ticket_id
+				WHERE t.departure_time >= ${filter.fromIso}::timestamptz
+					AND t.departure_time <= ${filter.toIso}::timestamptz
+				ORDER BY r.route_number ASC, ts.price DESC, ts.ticket_id ASC
 				LIMIT ${filter.limit}
 				OFFSET ${filter.offset}
 			`);

@@ -67,8 +67,56 @@ export const popularRoutesReportSchema = {
 	response: { 200: z.object({ items: z.array(popularRouteItemSchema) }) },
 };
 
+export const ticketsSummaryQuerySchema = z.object({
+	fromDate: isoDateString.optional(),
+	toDate: isoDateString.optional(),
+});
+
+export const ticketStatusSchema = z.enum(['HELD', 'PAID', 'RETURNED', 'EXPIRED']);
+
+export const ticketsSummaryItemSchema = z.object({
+	ticketStatus: ticketStatusSchema,
+	count: z.number().int().nonnegative(),
+	totalKopecks: z.number().int().nonnegative(),
+	avgKopecks: z.number().int().nonnegative(),
+	minKopecks: z.number().int().nonnegative(),
+	maxKopecks: z.number().int().nonnegative(),
+});
+
+export const priceDeviationItemSchema = z.object({
+	ticketId: z.uuid(),
+	routeNumber: z.string(),
+	routeName: z.string(),
+	passengerLastname: z.string(),
+	passengerName: z.string(),
+	fromStationName: z.string(),
+	toStationName: z.string(),
+	ticketPriceKopecks: z.number().int().nonnegative(),
+	routeAvgPriceKopecks: z.number().int().nonnegative(),
+	diffFromRouteAvgKopecks: z.number().int(),
+});
+
+export const ticketsSummaryReportSchema = {
+	tags: ['Analytics'],
+	summary: 'Get tickets summary aggregated by status (ADMIN)',
+	querystring: ticketsSummaryQuerySchema,
+	response: { 200: z.object({ items: z.array(ticketsSummaryItemSchema) }) },
+};
+
+export const priceDeviationsReportSchema = {
+	tags: ['Analytics'],
+	summary: 'Get ticket price deviations from route average (ADMIN)',
+	querystring: reportQuerySchema,
+	response: { 200: z.object({ items: z.array(priceDeviationItemSchema) }) },
+};
+
 export type ReportQueryInput = z.infer<typeof reportQuerySchema>;
 export type OccupancyQueryInput = z.infer<typeof occupancyQuerySchema>;
 export type OccupancyItemDto = z.infer<typeof occupancyItemSchema>;
 export type RefundReportItemDto = z.infer<typeof refundReportItemSchema>;
 export type PopularRouteItemDto = z.infer<typeof popularRouteItemSchema>;
+
+export type TicketsSummaryQueryInput = z.infer<typeof ticketsSummaryQuerySchema>;
+export type TicketStatus = z.infer<typeof ticketStatusSchema>;
+export type TicketsSummaryItemDto = z.infer<typeof ticketsSummaryItemSchema>;
+export type PriceDeviationItemDto = z.infer<typeof priceDeviationItemSchema>;
