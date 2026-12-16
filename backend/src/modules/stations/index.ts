@@ -1,24 +1,31 @@
-// index.ts
-import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
+import type { preHandlerHookHandler } from 'fastify';
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+
 import type { Database } from '../../db/index.js';
 import { createStationsController } from './controllers/stations.controller.js';
 import { createStationsRepository } from './repositories/stations.repository.js';
-import { stationsRoutes } from './routes/stations.route.js';
+import stationsRoutes from './routes/stations.routes.js';
 import { createStationsService } from './services/stations.service.js';
 
 export interface StationsModuleOptions {
-	db: Database;
+	db?: Database;
 	preHandler?: preHandlerHookHandler;
 }
 
-export function createStationsModule(opts: StationsModuleOptions) {
-	const repository = createStationsRepository(opts.db);
+export function createStationsModule(opts: StationsModuleOptions | Database) {
+	const options = 'db' in opts ? opts : { db: opts };
+	const repository = createStationsRepository(options.db as Database);
 	const service = createStationsService(repository);
 	const controller = createStationsController(service);
 	return { repository, service, controller };
 }
 
-export async function stationsModule(app: FastifyInstance, opts: StationsModuleOptions) {
-	const { controller } = createStationsModule(opts);
-	await stationsRoutes(app, { controller, preHandler: opts.preHandler });
-}
+export const stationsModule: FastifyPluginAsyncZod<StationsModuleOptions> = async (app, opts) => {
+	const { controller } = createStationsModule(opts.db ?? app.db);
+
+	if (opts.preHandler) {
+		app.addHook('preHandler', opts.preHandler);
+	}
+
+	await app.register(stationsRoutes, { controller });
+};

@@ -1,34 +1,6 @@
-import type {
-	ContextConfigDefault,
-	FastifyReply,
-	FastifyRequest,
-	FastifySchema,
-	RawReplyDefaultExpression,
-	RawRequestDefaultExpression,
-	RawServerDefault,
-	RouteGenericInterface,
-} from 'fastify';
-import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import type { createStationSchema, searchStationsSchema } from '../schemas/stations.schema.js';
+import type { ZodReply, ZodRequest } from '../../../shared/types/fastify.js';
+import type { createStationSchema, searchStationsSchema } from '../schemas/stations.schemas.js';
 import type { StationsService } from '../services/stations.service.js';
-
-type ZodRequest<TSchema extends FastifySchema> = FastifyRequest<
-	RouteGenericInterface,
-	RawServerDefault,
-	RawRequestDefaultExpression,
-	TSchema,
-	ZodTypeProvider
->;
-
-type ZodReply<TSchema extends FastifySchema> = FastifyReply<
-	RouteGenericInterface,
-	RawServerDefault,
-	RawRequestDefaultExpression,
-	RawReplyDefaultExpression,
-	ContextConfigDefault,
-	TSchema,
-	ZodTypeProvider
->;
 
 export function createStationsController(service: StationsService) {
 	return {

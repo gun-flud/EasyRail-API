@@ -3,7 +3,7 @@ import { isPostgresError } from '../../../db/errors.js';
 import type { Database } from '../../../db/index.js';
 import { stations } from '../../../db/schema.js';
 import { ConflictError } from '../../../shared/errors/app-error.js';
-import type { CreateStationInput, StationDto } from '../schemas/stations.schema.js';
+import type { CreateStationInput, StationDto } from '../schemas/stations.schemas.js';
 
 export interface FindStationsParams {
 	query?: string;

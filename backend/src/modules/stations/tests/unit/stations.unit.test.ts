@@ -4,10 +4,10 @@ import {
 	ConflictError,
 	ForbiddenError,
 	UnauthorizedError,
-} from '../../../shared/errors/app-error.js';
-import type { StationsRepository } from '../repositories/stations.repository.js';
-import { requireAdminGuard } from '../routes/stations.route.js';
-import { createStationsService } from '../services/stations.service.js';
+} from '../../../../shared/errors/app-error.js';
+import type { StationsRepository } from '../../repositories/stations.repository.js';
+import { requireAdminGuard } from '../../routes/stations.routes.js';
+import { createStationsService } from '../../services/stations.service.js';
 
 const STATION_ID = '0195a1b2-0000-7000-8000-000000000101';
 
