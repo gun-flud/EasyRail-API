@@ -9,18 +9,18 @@ export interface PaymentsRoutesOptions {
 	preHandler?: preHandlerHookHandler;
 }
 
-export async function paymentsRoutes(app: FastifyInstance, opts: PaymentsRoutesOptions) {
+export default async function paymentsRoutes(app: FastifyInstance, opts: PaymentsRoutesOptions) {
 	const server = app.withTypeProvider<ZodTypeProvider>();
 	const preHandler = opts.preHandler ? [opts.preHandler] : undefined;
 
 	server.post(
-		'/api/bookings/:ticketId/checkout',
+		'/bookings/:ticketId/checkout',
 		{ preHandler, schema: checkoutSessionSchema },
 		opts.controller.checkout,
 	);
 
 	server.post(
-		'/api/payments/webhook',
+		'/payments/webhook',
 		{ schema: paymentWebhookSchema },
 		opts.controller.webhook,
 	);
