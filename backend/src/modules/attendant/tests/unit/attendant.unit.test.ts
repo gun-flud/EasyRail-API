@@ -6,13 +6,13 @@ import {
 	ForbiddenError,
 	NotFoundError,
 	UnauthorizedError,
-} from '../../../shared/errors/app-error.js';
+} from '../../../../shared/errors/app-error.js';
 import type {
 	AttendantRepository,
 	TicketVerificationRecord,
-} from '../repositories/attendant.repository.js';
-import { requireConductorGuard } from '../routes/attendant.route.js';
-import { createAttendantService } from '../services/attendant.service.js';
+} from '../../repositories/attendant.repository.js';
+import { requireConductorGuard } from '../../routes/attendant.routes.js';
+import { createAttendantService } from '../../services/attendant.service.js';
 
 const TRIP_ID = '0195a1b2-0000-7000-8000-000000000701';
 const OTHER_TRIP_ID = '0195a1b2-0000-7000-8000-000000000702';

@@ -4,7 +4,7 @@ import {
 	NotFoundError,
 } from '../../../shared/errors/app-error.js';
 import type { AttendantRepository } from '../repositories/attendant.repository.js';
-import type { VerifyTicketDto, VerifyTicketInput } from '../schemas/attendant.schema.js';
+import type { VerifyTicketDto, VerifyTicketInput } from '../schemas/attendant.schemas.js';
 
 export function createAttendantService(repository: AttendantRepository) {
 	return {
