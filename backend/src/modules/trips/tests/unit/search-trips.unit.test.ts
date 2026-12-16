@@ -8,7 +8,7 @@ import {
 	type MockTripsRepository,
 } from '../mocks/trips-repository.mock.js';
 
-describe('Use Case: Search Trips (getTrips)', () => {
+describe('use case: search trips (getTrips)', () => {
 	let repo: MockTripsRepository;
 	let service: TripsService;
 
@@ -109,7 +109,7 @@ describe('Use Case: Search Trips (getTrips)', () => {
 		});
 	});
 
-	describe('Бізнес-винятки', () => {
+	describe('бізнес-винятки', () => {
 		it('викидає BadRequestError і не звертається до БД, якщо станції відправлення і прибуття збігаються', async () => {
 			// Arrange
 			const invalidQuery = buildGetTripsQuery({
