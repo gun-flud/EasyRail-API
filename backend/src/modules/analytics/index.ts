@@ -1,4 +1,5 @@
-import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
+import type { preHandlerHookHandler } from 'fastify';
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 
 import type { Database } from '../../db/index.js';
 import { createAnalyticsController } from './controllers/analytics.controller.js';
@@ -21,7 +22,10 @@ export function createAnalyticsModule(opts: AnalyticsModuleOptions) {
 	return { repository, service, controller };
 }
 
-export async function analyticsModule(app: FastifyInstance, opts: AnalyticsModuleOptions) {
+export const analyticsModule: FastifyPluginAsyncZod<AnalyticsModuleOptions> = async (
+	app,
+	opts,
+) => {
 	const { controller } = createAnalyticsModule(opts);
-	await analyticsRoutes(app, { controller, preHandler: opts.preHandler });
-}
+	await app.register(analyticsRoutes, { controller, preHandler: opts.preHandler });
+};

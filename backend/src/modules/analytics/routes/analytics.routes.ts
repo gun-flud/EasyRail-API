@@ -20,31 +20,31 @@ export async function analyticsRoutes(app: FastifyInstance, opts: AnalyticsRoute
 	const preHandler = opts.preHandler ? [opts.preHandler] : undefined;
 
 	server.get(
-		'/api/admin/reports/occupancy',
+		'/occupancy',
 		{ preHandler, schema: occupancyReportSchema },
 		opts.controller.getOccupancy,
 	);
 
 	server.get(
-		'/api/admin/reports/refunds',
+		'/refunds',
 		{ preHandler, schema: refundsReportSchema },
 		opts.controller.getRefunds,
 	);
 
 	server.get(
-		'/api/admin/reports/popular-routes',
+		'/popular-routes',
 		{ preHandler, schema: popularRoutesReportSchema },
 		opts.controller.getPopularRoutes,
 	);
 
 	server.get(
-		'/api/admin/reports/tickets-summary',
+		'/tickets-summary',
 		{ preHandler, schema: ticketsSummaryReportSchema },
 		opts.controller.getTicketsSummary,
 	);
 
 	server.get(
-		'/api/admin/reports/price-deviations',
+		'/price-deviations',
 		{ preHandler, schema: priceDeviationsReportSchema },
 		opts.controller.getPriceDeviations,
 	);
