@@ -4,17 +4,24 @@ import {
 	BadRequestError,
 	ConflictError,
 	ForbiddenError,
-} from '../../../shared/errors/app-error.js';
+} from '../../../../shared/errors/app-error.js';
 
 import type {
 	PaymentsRepository,
 	PaymentsTxRepository,
 	TicketPaymentContext,
-} from '../repositories/payments.repository.js';
-import type { WebhookBodyInput } from '../schemas/payments.schemas.js';
-import { buildWebhookSignaturePayload, signWebhookPayload } from '../services/payments.domain.js';
-import { createPaymentsService } from '../services/payments.service.js';
-import type { PaymentGateway, PaymentNotifier, PdfGenerator } from '../services/payments.service.js';
+} from '../../repositories/payments.repository.js';
+import type { WebhookBodyInput } from '../../schemas/payments.schemas.js';
+import {
+	buildWebhookSignaturePayload,
+	createPaymentsService,
+	signWebhookPayload,
+} from '../../services/payments.service.js';
+import type {
+	PaymentGateway,
+	PaymentNotifier,
+	PdfGenerator,
+} from '../../services/payments.service.js';
 
 const USER_ID = '0195a1b2-0000-7000-8000-000000000001';
 const OTHER_USER_ID = '0195a1b2-0000-7000-8000-000000000002';
@@ -121,7 +128,9 @@ describe('payments.service', () => {
 	});
 
 	it('throws ForbiddenError when checking out foreign ticket', async () => {
-		mockTxRepo.findTicketForPayment.mockResolvedValueOnce(makeTicket({ ownerUserId: OTHER_USER_ID }));
+		mockTxRepo.findTicketForPayment.mockResolvedValueOnce(
+			makeTicket({ ownerUserId: OTHER_USER_ID }),
+		);
 
 		await expect(service.checkout(USER_ID, TICKET_ID)).rejects.toThrow(ForbiddenError);
 	});

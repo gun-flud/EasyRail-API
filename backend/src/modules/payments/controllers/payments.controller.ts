@@ -17,22 +17,25 @@ export function createPaymentsController(
 	service: PaymentsService,
 	resolveUserId: ResolveUserId = defaultResolveUserId,
 ) {
-	return {
-		async checkout(
-			request: ZodRequest<typeof checkoutSessionSchema>,
-			reply: ZodReply<typeof checkoutSessionSchema>,
-		) {
-			const session = await service.checkout(resolveUserId(request), request.params.ticketId);
-			return reply.status(200).send(session);
-		},
+	const checkout = async (
+		request: ZodRequest<typeof checkoutSessionSchema>,
+		reply: ZodReply<typeof checkoutSessionSchema>,
+	) => {
+		const session = await service.checkout(resolveUserId(request), request.params.ticketId);
+		return reply.code(200).send(session);
+	};
 
-		async webhook(
-			request: ZodRequest<typeof paymentWebhookSchema>,
-			reply: ZodReply<typeof paymentWebhookSchema>,
-		) {
-			const result = await service.handleWebhook(request.headers['x-signature'], request.body);
-			return reply.status(200).send(result);
-		},
+	const webhook = async (
+		request: ZodRequest<typeof paymentWebhookSchema>,
+		reply: ZodReply<typeof paymentWebhookSchema>,
+	) => {
+		const result = await service.handleWebhook(request.headers['x-signature'], request.body);
+		return reply.code(200).send(result);
+	};
+
+	return {
+		checkout,
+		webhook,
 	};
 }
 
