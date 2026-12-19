@@ -1,0 +1,1 @@
+export { default, requireConductorGuard, type AttendantRoutesOptions } from './attendant.routes.js';
